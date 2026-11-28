@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Asterick — Find &amp; Focus</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <div class="brand-mark">*</div>
+      <div class="brand-copy">
+        <h1>Asterick</h1>
+        <p>Find the objective. Focus on it.</p>
+      </div>
+      <span class="version">0.4.1</span>
+    </header>
+
+    <section class="card objective-card">
+      <div class="card-heading">
+        <h2>Find &amp; Focus</h2>
+        <span class="tag">Gemini Nano + local retrieval</span>
+      </div>
+      <p class="intro">Describe what you want. Asterick searches the current page, takes you to a relevant match, highlights it, and dims unrelated content.</p>
+
+      <label for="taskInput">Your objective</label>
+      <textarea id="taskInput" rows="3" maxlength="400" placeholder="Shoes under ₹5,000&#10;Nana Patekar death&#10;SPPU 2019 question papers"></textarea>
+
+      <button id="analyzeButton" class="primary-button" type="button">Find &amp; Focus</button>
+      <div class="button-row">
+        <button id="stopButton" class="secondary-button" type="button">Stop / Clear Focus</button>
+        <button id="checkAiButton" class="secondary-button" type="button">Check AI</button>
+        <button id="prepareAiButton" class="secondary-button" type="button">Prepare on-device AI</button>
+      </div>
+
+      <div id="status" class="status" role="status" aria-live="polite">Checking Chrome's built-in AI...</div>
+      <div id="resultSummary" class="result-summary"></div>
+      <div id="results" class="results"></div>
+    </section>
+
+    <section class="card controls-card">
+      <h2>Accessibility controls</h2>
+
+      <div class="control-row">
+        <label for="fontSizeSlider">Text size</label>
+        <div class="slider-container">
+          <input id="fontSizeSlider" type="range" min="80" max="150" step="5" value="100">
+          <span id="fontSizeValue">100%</span>
+        </div>
+      </div>
+
+      <div class="control-row">
+        <label for="fontSelect">Font style</label>
+        <select id="fontSelect">
+          <option value="">Website default</option>
+          <option value="Arial, sans-serif">Arial</option>
+          <option value="Verdana, sans-serif">Verdana</option>
+          <option value="Tahoma, sans-serif">Tahoma</option>
+          <option value="Georgia, serif">Georgia</option>
+          <option value="Trebuchet MS, sans-serif">Trebuchet MS</option>
+          <option value="OpenDyslexic, Arial, sans-serif">OpenDyslexic fallback</option>
+        </select>
+      </div>
+
+      <label class="toggle-row">
+        <span><strong>Focus Mode</strong><small>Reduce motion and mute flashy promotions</small></span>
+        <input id="focusToggle" type="checkbox">
+      </label>
+
+      <label class="toggle-row">
+        <span><strong>High Contrast</strong><small>Preserve the current contrast effect</small></span>
+        <input id="contrastToggle" type="checkbox">
+      </label>
+    </section>
+
+    <footer>Find &amp; Focus works on the current page and can use that site's search field when no relevant result is found. It never purchases items or submits non-search forms.</footer>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "article": {
+    "articleId": "article-fixture-1",
+    "headline": "Example news headline",
+    "headlineComponentId": "headline-1",
+    "paragraphs": [
+      "This is a representative article paragraph containing enough text to survive the conservative minimum length and become part of a bounded article record.",
+      "A second paragraph remains distinct so callers can preserve the source paragraph boundaries in the normalized page model."
+    ],
+    "contentComponentId": "body-1",
+    "confidence": "medium",
+    "evidence": ["synthetic semantic fixture"]
+  },
+  "products": [
+    { "role": "product-card", "componentId": "card-1", "amazon": { "asin": "B000000001", "title": "Example shoe", "canonicalProductUrl": "https://www.amazon.in/dp/B000000001" } },
+    { "role": "product-card", "componentId": "card-2", "amazon": { "asin": "B000000001", "title": "Example shoe", "canonicalProductUrl": "https://www.amazon.in/dp/B000000001" } },
+    { "role": "product-card", "componentId": "card-invalid", "amazon": { "asin": "not-an-asin" } }
+  ]
+}

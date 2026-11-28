@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Asterick — Accessibility Assistant</title>
+    <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+    <main class="app">
+        <header class="header">
+            <div class="brand-mark">*</div>
+            <div class="brand-copy">
+                <h1>Asterick</h1>
+                <p>Accessibility · appearance and focus</p>
+            </div>
+            <span class="version">0.8.0</span>
+        </header>
+
+        <section class="hero">
+            <div class="eyebrow">VISUAL ACCESSIBILITY</div>
+            <h2>Make colours work for you.</h2>
+            <p>Adjust contrast and colour intensity, emphasise controls, soften shadows, and optionally remap a confusing colour to one you can distinguish.</p>
+            <label class="master-toggle" for="focusToggle">
+                <span class="toggle-copy">
+                    <strong>Calm Focus Mode</strong>
+                    <small id="focusSubtext">Off · original site styling</small>
+                </span>
+                <input id="focusToggle" type="checkbox">
+            </label>
+            <div id="status" class="status" role="status">Connecting to this tab…</div>
+        </section>
+
+        <section class="panel-section">
+            <div class="section-heading">
+                <h3>Visual adjustments</h3>
+                <span class="section-caption">Live controls</span>
+            </div>
+            <div class="setting-row">
+                <label for="contrastLevel">Contrast</label>
+                <div class="size-control">
+                    <input id="contrastLevel" type="range" min="80" max="160" step="5" value="100">
+                    <output id="contrastLevelValue">100%</output>
+                </div>
+            </div>
+            <p class="helper">Contrast changes the whole page's displayed contrast; it does not calculate or guarantee a specific text/background contrast ratio.</p>
+            <div class="setting-row">
+                <label for="saturation">Colour saturation</label>
+                <div class="size-control">
+                    <input id="saturation" type="range" min="40" max="160" step="5" value="100">
+                    <output id="saturationValue">100%</output>
+                </div>
+            </div>
+            <div class="setting-row">
+                <label for="brightness">Brightness</label>
+                <div class="size-control">
+                    <input id="brightness" type="range" min="80" max="120" step="5" value="100">
+                    <output id="brightnessValue">100%</output>
+                </div>
+            </div>
+            <div class="setting-row">
+                <label for="sharpness">Image sharpness <span class="subtle">(experimental)</span></label>
+                <div class="size-control">
+                    <input id="sharpness" type="range" min="0" max="100" step="10" value="0">
+                    <output id="sharpnessValue">Off</output>
+                </div>
+            </div>
+            <p class="helper">Sharpness affects images, video and canvas graphics only—not webpage text. Use it gently to avoid halos or visual noise.</p>
+            <div class="setting-row">
+                <label for="shadowReduction">Shadow reduction</label>
+                <div class="size-control">
+                    <input id="shadowReduction" type="range" min="0" max="100" step="10" value="0">
+                    <output id="shadowReductionValue">Original</output>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel-section">
+            <div class="section-heading">
+                <h3>Highlight important controls</h3>
+                <span class="section-caption">Non-colour cues</span>
+            </div>
+            <label class="simple-toggle standalone" for="emphasizeControls">
+                <span>
+                    <strong>Emphasise links and controls</strong>
+                    <small>Add underlines and visible outlines so actions don't depend on colour alone.</small>
+                </span>
+                <input id="emphasizeControls" type="checkbox">
+            </label>
+            <div class="setting-row color-row">
+                <label for="highlightColor">Cue colour</label>
+                <input id="highlightColor" type="color" value="#0072b2">
+            </div>
+            <div class="setting-row">
+                <label for="highlightIntensity">Cue intensity</label>
+                <div class="size-control">
+                    <input id="highlightIntensity" type="range" min="10" max="100" step="10" value="60">
+                    <output id="highlightIntensityValue">60%</output>
+                </div>
+            </div>
+            <p class="helper">Links also get an underline, and keyboard focus gets a visible outline. This is useful when colour alone is hard to distinguish.</p>
+        </section>
+
+        <section class="panel-section">
+            <div class="section-heading">
+                <h3>Replace a confusing colour</h3>
+                <span class="section-caption">DOM colours</span>
+            </div>
+            <label class="field-label" for="colorPreset">Quick colour-distinction presets</label>
+            <select id="colorPreset" class="full-select">
+                <option value="custom">Custom colours</option>
+                <option value="red-blue">Red → Blue</option>
+                <option value="green-orange">Green → Orange</option>
+                <option value="yellow-blue">Yellow → Blue</option>
+                <option value="purple-orange">Purple → Orange</option>
+            </select>
+            <div class="color-pair">
+                <div>
+                    <label for="replaceFrom">Replace this colour</label>
+                    <input id="replaceFrom" type="color" value="#d32f2f">
+                </div>
+                <span class="arrow">→</span>
+                <div>
+                    <label for="replaceTo">With this colour</label>
+                    <input id="replaceTo" type="color" value="#0072b2">
+                </div>
+            </div>
+            <div class="button-row">
+                <button id="applyRemap" type="button" class="primary-button">Apply colour replacement</button>
+                <button id="clearRemap" type="button" class="secondary-button">Clear</button>
+            </div>
+            <p class="helper">Recolours matching CSS-rendered text, backgrounds and borders across the page, including new content. Similar shades may also change. It cannot selectively recolour pixels inside photos or flattened posters.</p>
+            <p class="helper warning-note">These are user-controlled adjustments, not a clinically calibrated colour-blindness correction. Try the presets and keep the one that makes your page easier to distinguish.</p>
+        </section>
+
+        <section class="panel-section">
+            <div class="section-heading">
+                <h3>Calm Focus</h3>
+                <span class="section-caption">Separate from colour controls</span>
+            </div>
+            <label class="field-label" for="focusStrength">Intensity</label>
+            <select id="focusStrength" class="full-select">
+                <option value="gentle">Gentle — minimal changes</option>
+                <option value="balanced" selected>Balanced — soft glass surfaces</option>
+                <option value="strong">Strong — more prominent surfaces</option>
+            </select>
+            <label class="field-label" for="colorTreatment">Surface style</label>
+            <select id="colorTreatment" class="full-select">
+                <option value="pastel" selected>Glass pastels — preserve hue</option>
+                <option value="muted">Cool frosted glass</option>
+            </select>
+        </section>
+
+        <section class="panel-section">
+            <div class="section-heading">
+                <h3>Text appearance</h3>
+                <span class="section-caption">Optional</span>
+            </div>
+            <div class="setting-row">
+                <label for="fontSize">Text size</label>
+                <div class="size-control">
+                    <input id="fontSize" type="range" min="80" max="150" step="5" value="100">
+                    <output id="fontSizeValue">100%</output>
+                </div>
+            </div>
+            <div class="setting-row">
+                <label for="fontFamily">Font style</label>
+                <select id="fontFamily" class="compact-select">
+                    <option value="">Website default</option>
+                    <option value="Arial, sans-serif">Arial</option>
+                    <option value="Verdana, sans-serif">Verdana</option>
+                    <option value="Tahoma, sans-serif">Tahoma</option>
+                    <option value="Georgia, serif">Georgia</option>
+                    <option value="Trebuchet MS, sans-serif">Trebuchet MS</option>
+                </select>
+            </div>
+            <div class="setting-row">
+                <label for="lineSpacing">Line spacing</label>
+                <div class="size-control">
+                    <input id="lineSpacing" type="range" min="1.0" max="1.9" step="0.1" value="1.4">
+                    <output id="lineSpacingValue">1.4</output>
+                </div>
+            </div>
+            <div class="setting-row">
+                <label for="letterSpacing">Letter spacing</label>
+                <div class="size-control">
+                    <input id="letterSpacing" type="range" min="0" max="1.5" step="0.1" value="0">
+                    <output id="letterSpacingValue">0 px</output>
+                </div>
+            </div>
+        </section>
+
+        <button id="restoreButton" class="restore-button" type="button">Restore original appearance</button>
+        <footer>
+            Asterick adjusts CSS-rendered page colours. It cannot selectively replace colours inside flattened images. For accessibility, avoid relying on colour alone; combine it with labels, underlines, icons or outlines.
+        </footer>
+    </main>
+    <script src="popup.js"></script>
+</body>
+</html>

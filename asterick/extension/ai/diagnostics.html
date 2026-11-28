@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Asterick · On-device AI diagnostics</title>
+  <link rel="stylesheet" href="diagnostics.css">
+</head>
+<body>
+  <main>
+    <h1>On-device AI diagnostics</h1>
+    <p>This page checks the Chrome Prompt API in the 0.8.0 extension. It never requests a model download. A test runs only when its modality reports <code>available</code>.</p>
+
+    <section aria-labelledby="context-heading">
+      <h2 id="context-heading">Extension contexts</h2>
+      <button id="refresh">Check API and availability</button>
+      <dl>
+        <dt>Extension page API</dt><dd id="page-api">Checking…</dd>
+        <dt>Service worker API</dt><dd id="worker-api">Checking…</dd>
+        <dt>Text input + text output</dt><dd id="text-availability">Checking…</dd>
+        <dt>Text + image input, text output</dt><dd id="image-availability">Checking…</dd>
+      </dl>
+    </section>
+
+    <section aria-labelledby="text-heading">
+      <h2 id="text-heading">Text inference</h2>
+      <button id="run-text" disabled>Run text test</button>
+      <pre id="text-result" role="status">Not run.</pre>
+    </section>
+
+    <section aria-labelledby="image-heading">
+      <h2 id="image-heading">Image inference</h2>
+      <canvas id="sample-image" width="256" height="160" aria-label="Generated test image: red circle on a white background"></canvas>
+      <p>The image test uses this locally generated red circle on a white background.</p>
+      <button id="run-image" disabled>Run image test</button>
+      <pre id="image-result" role="status">Not run.</pre>
+    </section>
+    <p class="footnote">Each test creates one short-lived session and destroys it after the request. No page content or network image is sent.</p>
+  </main>
+  <script src="language-model.js"></script>
+  <script src="diagnostics.js"></script>
+</body>
+</html>

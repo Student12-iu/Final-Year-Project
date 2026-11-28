@@ -1,0 +1,83 @@
+/* ==========================================================
+   ASTERICK 0.7.0 — GLASS-INSPIRED CALM FOCUS
+   Only candidate visual surfaces are treated. The whole site
+   is never forced into grayscale or a global white theme.
+   ========================================================== */
+
+html.asterick-calm-mode,
+html.asterick-calm-mode body {
+    scroll-behavior: auto !important;
+}
+
+html.asterick-calm-mode .asterick-calm-surface {
+    background-color: var(--asterick-calm-bg, rgba(246, 249, 255, .72)) !important;
+    background-image: linear-gradient(135deg, rgba(255,255,255,.58), rgba(255,255,255,.18)) !important;
+    border: 1px solid var(--asterick-calm-border, rgba(255,255,255,.74)) !important;
+    border-radius: 14px !important;
+    box-shadow:
+        0 8px 24px rgba(39, 56, 78, .075),
+        inset 0 1px 0 rgba(255,255,255,.76) !important;
+    backdrop-filter: blur(12px) saturate(118%) !important;
+    -webkit-backdrop-filter: blur(12px) saturate(118%) !important;
+    text-shadow: none !important;
+}
+
+html.asterick-calm-mode .asterick-calm-surface,
+html.asterick-calm-mode .asterick-calm-surface *:not(img):not(video):not(canvas):not(svg):not(path):not(iframe) {
+    color: #263342 !important;
+    text-shadow: none !important;
+}
+
+html.asterick-calm-mode .asterick-calm-surface a {
+    color: #245a8b !important;
+    text-decoration-color: rgba(74, 126, 171, .55) !important;
+}
+
+html.asterick-calm-mode .asterick-calm-surface button,
+html.asterick-calm-mode .asterick-calm-surface [role="button"] {
+    background-color: rgba(255,255,255,.58) !important;
+    background-image: linear-gradient(135deg, rgba(255,255,255,.76), rgba(239,245,252,.42)) !important;
+    border: 1px solid rgba(255,255,255,.86) !important;
+    border-radius: 10px !important;
+    box-shadow: 0 3px 10px rgba(35,55,80,.05), inset 0 1px 0 rgba(255,255,255,.8) !important;
+}
+
+/* Keep flattened poster artwork recognisable and colourful. */
+html.asterick-calm-mode .asterick-calm-poster {
+    filter: saturate(var(--asterick-poster-saturation, .80)) contrast(1.02) brightness(1.015) !important;
+    border-radius: 12px !important;
+    box-shadow: 0 5px 18px rgba(35,55,80,.07) !important;
+}
+
+/* Ads remain readable; they are less saturated, not erased. */
+html.asterick-calm-mode .asterick-calm-ad {
+    opacity: var(--asterick-ad-opacity, .74) !important;
+    filter: saturate(var(--asterick-ad-saturation, .74)) !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    transition: none !important;
+}
+
+html.asterick-calm-mode .asterick-calm-simple {
+    box-shadow: 0 5px 16px rgba(35,55,80,.055) !important;
+    text-shadow: none !important;
+    animation: none !important;
+    transition: none !important;
+}
+
+html.asterick-calm-mode *,
+html.asterick-calm-mode *::before,
+html.asterick-calm-mode *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+    caret-color: auto;
+}
+
+/* Separate optional control; unchanged from previous working build. */
+html.asterick-contrast {
+    filter: contrast(1.25) !important;
+}
+
+#asterick-host { all: initial; }

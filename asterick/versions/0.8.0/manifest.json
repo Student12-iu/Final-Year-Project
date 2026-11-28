@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Asterick - Accessibility Assistant",
+  "version": "0.8.0",
+  "description": "Accessibility controls with adjustable contrast, saturation, image sharpness, highlights, shadows and user-directed colour remapping.",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background/service-worker.js"
+  },
+  "action": {
+    "default_title": "Asterick \u2014 Accessibility Assistant",
+    "default_popup": "popup/popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content/content.js"
+      ],
+      "css": [
+        "content/content.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

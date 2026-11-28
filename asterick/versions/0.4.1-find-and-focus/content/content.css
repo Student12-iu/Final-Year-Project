@@ -1,0 +1,63 @@
+/* ==========================================================
+   ASTERICK — FIND & FOCUS VISUAL LAYER
+   ========================================================== */
+
+html.asterick-contrast {
+  filter: contrast(1.25) !important;
+}
+
+html.asterick-focus,
+html.asterick-focus body {
+  scroll-behavior: auto !important;
+}
+
+html.asterick-focus *,
+html.asterick-focus *::before,
+html.asterick-focus *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+/* Selected objective: retain full opacity and give it a clear contour. */
+.asterick-intent-target {
+  outline: 3px solid #0f766e !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 5px rgba(15, 118, 110, 0.13) !important;
+  border-radius: 4px !important;
+  opacity: 1 !important;
+  filter: none !important;
+  position: relative;
+  z-index: 1;
+}
+
+/* Irrelevant content cards stay visible but recede into the background. */
+.asterick-unrelated-dimmed {
+  opacity: 0.32 !important;
+  filter: saturate(0.42) !important;
+  transition: opacity 180ms ease, filter 180ms ease !important;
+}
+
+/* Exact text ranges are highlighted without rewriting page HTML. */
+::highlight(asterick-ai-highlight) {
+  background-color: rgba(255, 224, 72, 0.78);
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-color: #92400e;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+}
+
+.asterick-ai-element-highlight {
+  outline: 3px solid #0f766e !important;
+  outline-offset: 3px !important;
+  border-radius: 4px !important;
+}
+
+html.asterick-focus .asterick-focus-muted {
+  filter: saturate(0.22) !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  animation: none !important;
+  transition: none !important;
+}
