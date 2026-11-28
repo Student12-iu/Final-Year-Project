@@ -17,10 +17,10 @@ Asterick is a Chrome extension that lets readers adjust a page’s appearance an
 
 To try a milestone, disable the active Asterick build and load the milestone’s folder through **Load unpacked**.
 
-## Run the scanner tests
+## Run the extension tests
 
 From the repository root, use Node.js with its built-in test runner.
 
 ```sh
-node --test asterick/extension/tests/page-model.test.js
+node --test asterick/extension/tests/*.test.js
 ```

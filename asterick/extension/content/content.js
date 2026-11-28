@@ -326,8 +326,9 @@
         scanQueued = false;
 
         try {
-            const elements = Array.from(document.body.querySelectorAll(SEMANTIC_SURFACE_SELECTOR))
-                .slice(0, MAX_ELEMENTS_PER_SCAN);
+            const elements = hasDynamicVisualSettings()
+                ? getPageElements()
+                : Array.from(document.body.querySelectorAll(SEMANTIC_SURFACE_SELECTOR)).slice(0, MAX_ELEMENTS_PER_SCAN);
 
             for (let start = 0; start < elements.length; start += SCAN_CHUNK_SIZE) {
                 if (!focusActive && !hasDynamicVisualSettings()) break;
@@ -335,7 +336,7 @@
                 for (let index = start; index < end; index++) {
                     try {
                         const element = elements[index];
-                        if (focusActive) classifyAndStyle(element);
+                        if (focusActive && element.matches(SEMANTIC_SURFACE_SELECTOR)) classifyAndStyle(element);
                         if (Number(visualSettings.shadowReduction) > 0) applyShadowReduction(element);
                         if (visualSettings.remapEnabled) applyColourReplacement(element);
                         if (Number(visualSettings.sharpness) > 0) applySharpness(element);
@@ -448,6 +449,7 @@
         if (shadow) {
             if (toggleInput) toggleInput.checked = focusActive;
             if (strengthInput) strengthInput.value = focusStrength;
+            shadow.getElementById("af-treatment").value = focusTreatment;
             if (statusNode) statusNode.textContent = focusActive
                 ? "Calm Focus is starting…"
                 : "Calm Focus is off. The original page styling is restored.";
@@ -514,10 +516,22 @@
         return stored;
     }
 
+    function updateWidgetControl(id, value, suffix = "") {
+        const control = shadow?.getElementById(id);
+        if (!control) return;
+        control.value = value;
+        const label = shadow.getElementById(id + "-value");
+        if (label) label.textContent = value + suffix;
+    }
+
     function setFontSize(value) {
         const percent = clamp(value, 80, 150);
         const scale = percent / 100;
-        for (const element of getTextTargets()) {
+        updateWidgetControl("af-size", percent, "%");
+        const targets = getTextTargets();
+        // Measure children before changing the font size they inherit from a parent.
+        if (percent !== 100) targets.forEach(rememberType);
+        for (const element of targets) {
             if (percent === 100) {
                 if (typographyOriginals.has(element)) {
                     const original = typographyOriginals.get(element);
@@ -532,6 +546,7 @@
     }
 
     function setFontFamily(fontFamily) {
+        updateWidgetControl("af-font", fontFamily);
         for (const element of getTextTargets()) {
             const original = rememberType(element);
             if (fontFamily) {
@@ -546,6 +561,7 @@
 
     function setLineSpacing(value) {
         const amount = Math.max(1.0, Math.min(1.9, Number(value) || 1.4));
+        updateWidgetControl("af-line", amount);
         for (const element of getTextTargets()) {
             if (Math.abs(amount - 1.4) < 0.001) {
                 if (typographyOriginals.has(element)) {
@@ -562,6 +578,7 @@
 
     function setLetterSpacing(value) {
         const amount = Math.max(0, Math.min(1.5, Number(value) || 0));
+        updateWidgetControl("af-letter", amount, " px");
         for (const element of getTextTargets()) {
             const original = rememberType(element);
             if (amount === 0) {
@@ -586,19 +603,10 @@
             else element.style.removeProperty("letter-spacing");
         }
         typographyOriginals.clear();
-        if (shadow?.getElementById("af-size")) {
-            shadow.getElementById("af-size").value = 100;
-            shadow.getElementById("af-size-value").textContent = "100%";
-        }
-        if (shadow?.getElementById("af-font")) shadow.getElementById("af-font").value = "";
-        if (shadow?.getElementById("af-line")) {
-            shadow.getElementById("af-line").value = 1.4;
-            shadow.getElementById("af-line-value").textContent = "1.4";
-        }
-        if (shadow?.getElementById("af-letter")) {
-            shadow.getElementById("af-letter").value = 0;
-            shadow.getElementById("af-letter-value").textContent = "0 px";
-        }
+        updateWidgetControl("af-size", 100, "%");
+        updateWidgetControl("af-font", "");
+        updateWidgetControl("af-line", 1.4);
+        updateWidgetControl("af-letter", 0, " px");
     }
 
     function clamp(number, min, max) {
@@ -780,7 +788,7 @@
     }
 
     function applyVisualAdjustments(settings = {}, save = true) {
-        const previous = { ...visualSettings };
+        const previous = visualSettings;
         visualSettings = {
             ...visualSettings,
             ...settings,
@@ -797,6 +805,10 @@
             remapTo: /^#[0-9a-f]{6}$/i.test(settings.remapTo || "") ? settings.remapTo : visualSettings.remapTo
         };
 
+        if (Object.keys(DEFAULT_VISUAL_SETTINGS).every(key => previous[key] === visualSettings[key])) return;
+
+        updateWidgetControl("af-contrast-level", visualSettings.contrast, "%");
+        updateWidgetControl("af-saturation", visualSettings.saturation, "%");
         const root = document.documentElement;
         root.style.setProperty("--asterick-adjust-contrast", (visualSettings.contrast / 100).toFixed(2));
         root.style.setProperty("--asterick-adjust-saturation", (visualSettings.saturation / 100).toFixed(2));
@@ -957,27 +969,23 @@
 
         const treatment = shadow.getElementById("af-treatment");
         treatment.addEventListener("change", () => {
-            focusTreatment = treatment.value;
-            setFocusMode(focusActive, focusStrength, true, focusTreatment);
+            setFocusMode(focusActive, focusStrength, true, treatment.value);
         });
 
         const line = shadow.getElementById("af-line");
         line.addEventListener("input", () => {
-            shadow.getElementById("af-line-value").textContent = line.value;
             setLineSpacing(line.value);
             chrome.storage.local.set({ asterickLineSpacing: Number(line.value) });
         });
 
         const letter = shadow.getElementById("af-letter");
         letter.addEventListener("input", () => {
-            shadow.getElementById("af-letter-value").textContent = `${letter.value} px`;
             setLetterSpacing(letter.value);
             chrome.storage.local.set({ asterickLetterSpacing: Number(letter.value) });
         });
 
         const size = shadow.getElementById("af-size");
         size.addEventListener("input", () => {
-            shadow.getElementById("af-size-value").textContent = `${size.value}%`;
             setFontSize(size.value);
             chrome.storage.local.set({ asterickFontSize: Number(size.value) });
         });
@@ -991,11 +999,9 @@
         const quickContrast = shadow.getElementById("af-contrast-level");
         const quickSaturation = shadow.getElementById("af-saturation");
         quickContrast.addEventListener("input", () => {
-            shadow.getElementById("af-contrast-level-value").textContent = `${quickContrast.value}%`;
             applyVisualAdjustments({ contrast: Number(quickContrast.value) });
         });
         quickSaturation.addEventListener("input", () => {
-            shadow.getElementById("af-saturation-value").textContent = `${quickSaturation.value}%`;
             applyVisualAdjustments({ saturation: Number(quickSaturation.value) });
         });
     }
@@ -1064,9 +1070,8 @@
 
                 case "MASTER":
                     if (!message.value) {
-                        setFocusMode(false);
+                        setFocusMode(false, "balanced", false, "pastel");
                         applyVisualAdjustments({ ...DEFAULT_VISUAL_SETTINGS }, false);
-                        setContrast(false);
                         resetTypography();
                     }
                     sendResponse({ success: true });
@@ -1100,7 +1105,13 @@
                 : focusTreatment;
             setFocusMode(enabled, strength, false, treatment);
         }
-        if (changes.asterickContrast && !changes.asterickVisualSettings) setContrast(Boolean(changes.asterickContrast.newValue));
+        if (changes.asterickVisualSettings) {
+            applyVisualAdjustments({ ...DEFAULT_VISUAL_SETTINGS, ...changes.asterickVisualSettings.newValue }, false);
+        } else if (changes.asterickContrastLevel) {
+            applyVisualAdjustments({ contrast: changes.asterickContrastLevel.newValue ?? 100 }, false);
+        } else if (changes.asterickContrast) {
+            setContrast(Boolean(changes.asterickContrast.newValue));
+        }
         if (changes.asterickFontSize && changes.asterickFontSize.newValue) setFontSize(changes.asterickFontSize.newValue);
         if (changes.asterickFont) setFontFamily(changes.asterickFont.newValue || "");
         if (changes.asterickLineSpacing && changes.asterickLineSpacing.newValue) setLineSpacing(changes.asterickLineSpacing.newValue);
@@ -1137,48 +1148,21 @@
             if (prefs.asterickVisualSettings) {
                 applyVisualAdjustments(prefs.asterickVisualSettings, false);
             } else {
-                setContrast(Boolean(prefs.asterickContrast));
+                applyVisualAdjustments({ contrast: prefs.asterickContrastLevel ?? (prefs.asterickContrast ? 125 : 100) }, false);
             }
 
             if (prefs.asterickFontSize && Number(prefs.asterickFontSize) !== 100) {
                 setFontSize(prefs.asterickFontSize);
-                if (shadow?.getElementById("af-size")) {
-                    shadow.getElementById("af-size").value = prefs.asterickFontSize;
-                    shadow.getElementById("af-size-value").textContent = `${prefs.asterickFontSize}%`;
-                }
             }
 
             if (prefs.asterickFont) {
                 setFontFamily(prefs.asterickFont);
-                if (shadow?.getElementById("af-font")) shadow.getElementById("af-font").value = prefs.asterickFont;
             }
             if (prefs.asterickLineSpacing) {
                 setLineSpacing(prefs.asterickLineSpacing);
-                if (shadow?.getElementById("af-line")) {
-                    shadow.getElementById("af-line").value = prefs.asterickLineSpacing;
-                    shadow.getElementById("af-line-value").textContent = prefs.asterickLineSpacing;
-                }
             }
             if (prefs.asterickLetterSpacing !== undefined) {
                 setLetterSpacing(prefs.asterickLetterSpacing);
-                if (shadow?.getElementById("af-letter")) {
-                    shadow.getElementById("af-letter").value = prefs.asterickLetterSpacing;
-                    shadow.getElementById("af-letter-value").textContent = `${prefs.asterickLetterSpacing} px`;
-                }
-            }
-            if (shadow?.getElementById("af-treatment")) {
-                shadow.getElementById("af-treatment").value = prefs.asterickColorTreatment || "pastel";
-            }
-
-            if (shadow?.getElementById("af-contrast-level")) {
-                const contrastLevel = prefs.asterickVisualSettings?.contrast ?? prefs.asterickContrastLevel ?? (prefs.asterickContrast ? 125 : 100);
-                shadow.getElementById("af-contrast-level").value = contrastLevel;
-                shadow.getElementById("af-contrast-level-value").textContent = `${contrastLevel}%`;
-            }
-            if (shadow?.getElementById("af-saturation")) {
-                const saturation = prefs.asterickVisualSettings?.saturation ?? 100;
-                shadow.getElementById("af-saturation").value = saturation;
-                shadow.getElementById("af-saturation-value").textContent = `${saturation}%`;
             }
         }).catch(error => console.debug("Asterick preference load failed", error));
     }

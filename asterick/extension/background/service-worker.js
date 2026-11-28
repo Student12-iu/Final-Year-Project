@@ -75,7 +75,7 @@ async function inspectTabScriptState(tab) {
             world: "ISOLATED",
             func: () => ({
                 scannerReady: Boolean(window.__ASTERICK_PAGE_SCANNER__ && typeof window.__ASTERICK_PAGE_SCANNER__.scan === "function"),
-                contentBridgeReady: Boolean(window.__ASTERICK_RUNTIME_MESSAGE_BRIDGE_080__)
+                modelReady: typeof window.AsterickPageModel?.buildPageRepresentation === "function"
             })
         });
         const state = results?.[0]?.result;
@@ -113,6 +113,7 @@ async function ensureScannerScripts(tab) {
 
     const state = await inspectTabScriptState(tab);
     const files = [];
+    if (!state.modelReady) files.push("engine/page-model.js");
     if (!state.scannerReady) files.push("engine/page-scanner.js");
     if (!ping?.success) files.push("content/content.js");
 
@@ -129,8 +130,12 @@ async function ensureScannerScripts(tab) {
     if (files.length) await injectExtensionFiles(tab, files);
 
     const verifiedState = await inspectTabScriptState(tab);
-    if (!verifiedState.scannerReady) {
-        throw new Error(`Initialization failed in tab ${tab.id}: page-scanner.js did not expose its scan API after injection.`);
+    if (!verifiedState.modelReady || !verifiedState.scannerReady) {
+        throw new Error(`Initialization failed in tab ${tab.id}: scanner or page model unavailable after injection.`);
+    }
+    if (state.scannerReady && !state.modelReady) {
+        const refreshed = await sendScannerMessage(tab, "ASTERICK_RUN_PAGE_SCAN");
+        if (!refreshed.success) throw new Error(refreshed.error || "Could not refresh the scanner report.");
     }
 
     if (!ping?.success) {

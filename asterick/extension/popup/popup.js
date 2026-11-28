@@ -13,13 +13,6 @@ const restoreButton = $("restoreButton");
 let remapEnabledState = false;
 let visualUpdateTimer = null;
 
-const controlIds = [
-    "contrastLevel", "saturation", "brightness", "sharpness",
-    "shadowReduction", "emphasizeControls", "highlightColor",
-    "highlightIntensity", "replaceFrom", "replaceTo", "fontSize",
-    "fontFamily", "lineSpacing", "letterSpacing"
-];
-
 const DEFAULT_VISUAL_SETTINGS = {
     contrast: 100,
     saturation: 100,
@@ -51,18 +44,16 @@ function friendlyError(error) {
     return `${error?.name || "Error"}: ${error?.message || String(error)}`;
 }
 
-const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-
 async function activeTab() {
     const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tabs[0]?.id) throw new Error("No active tab was found.");
+    if (!Number.isInteger(tabs[0]?.id)) throw new Error("No active tab was found.");
     return tabs[0];
 }
 
 async function ensureContentScript(tab) {
     try {
-        await chrome.tabs.sendMessage(tab.id, { type: "ASTERICK_PING" });
-        return;
+        const reply = await chrome.tabs.sendMessage(tab.id, { type: "ASTERICK_PING" });
+        if (reply?.success) return;
     } catch {
         // Inject latest content script if the page does not yet have a listener.
     }
@@ -71,23 +62,24 @@ async function ensureContentScript(tab) {
         throw new Error("Page controls are unavailable. Reload Asterick and refresh this webpage.");
     }
 
+    const [scripts] = chrome.runtime.getManifest().content_scripts;
     await chrome.scripting.insertCSS({
         target: { tabId: tab.id },
-        files: ["content/content.css"]
+        files: scripts.css
     });
     await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        files: ["content/content.js"]
+        files: scripts.js
     });
-    await delay(100);
-    await chrome.tabs.sendMessage(tab.id, { type: "ASTERICK_PING" });
 }
 
 async function sendPage(message) {
     const tab = await activeTab();
     try {
         await ensureContentScript(tab);
-        return await chrome.tabs.sendMessage(tab.id, message);
+        const reply = await chrome.tabs.sendMessage(tab.id, message);
+        if (!reply?.success) throw new Error(reply?.error || "The page did not acknowledge the request.");
+        return reply;
     } catch (error) {
         throw new Error(
             "Open a regular website, refresh it and try again. " +
@@ -132,30 +124,21 @@ function showOutputValues() {
     $("letterSpacingValue").value = `${Number($("letterSpacing").value).toFixed(1)} px`;
 }
 
-async function applyVisualSettings(extra = {}) {
-    const settings = { ...getVisualSettingsFromUI(), ...extra };
-    remapEnabledState = Boolean(settings.remapEnabled);
+async function applyVisualSettings() {
+    const settings = getVisualSettingsFromUI();
     showOutputValues();
 
     try {
         await chrome.storage.local.set({
             asterickVisualSettings: settings,
             asterickContrastLevel: settings.contrast,
-            asterickContrast: settings.contrast >= 125,
-            asterickFontSize: Number($("fontSize").value),
-            asterickFont: $("fontFamily").value,
-            asterickLineSpacing: Number($("lineSpacing").value),
-            asterickLetterSpacing: Number($("letterSpacing").value)
+            asterickContrast: settings.contrast >= 125
         });
 
-        const response = await sendPage({
+        await sendPage({
             type: "ASTERICK_SET_VISUAL_ADJUSTMENTS",
             settings
         });
-
-        if (response && response.success === false) {
-            throw new Error(response.error || "The page rejected the visual settings.");
-        }
 
         setStatus("Visual adjustments applied to this page.", "success");
     } catch (error) {
@@ -163,41 +146,19 @@ async function applyVisualSettings(extra = {}) {
     }
 }
 
-async function applyRemapping() {
-    remapEnabledState = true;
-    const settings = {
-        ...getVisualSettingsFromUI(),
-        remapEnabled: true,
-        remapFrom: $("replaceFrom").value,
-        remapTo: $("replaceTo").value
-    };
+async function setRemapping(enabled) {
+    const settings = { ...getVisualSettingsFromUI(), remapEnabled: enabled };
 
-    if (settings.remapFrom.toLowerCase() === settings.remapTo.toLowerCase()) {
+    if (enabled && settings.remapFrom.toLowerCase() === settings.remapTo.toLowerCase()) {
         setStatus("Choose two different colours.", "warning");
         return;
     }
 
+    remapEnabledState = enabled;
     try {
         await chrome.storage.local.set({ asterickVisualSettings: settings });
         await sendPage({ type: "ASTERICK_SET_VISUAL_ADJUSTMENTS", settings });
-        setStatus("Colour replacement applied to matching CSS-rendered colours. Image pixels are unchanged.", "success");
-    } catch (error) {
-        setStatus(friendlyError(error), "error");
-    }
-}
-
-async function clearRemapping() {
-    const settings = {
-        ...getVisualSettingsFromUI(),
-        remapEnabled: remapEnabledState,
-        remapFrom: $("replaceFrom").value,
-        remapTo: $("replaceTo").value
-    };
-
-    try {
-        await chrome.storage.local.set({ asterickVisualSettings: settings });
-        await sendPage({ type: "ASTERICK_SET_VISUAL_ADJUSTMENTS", settings });
-        setStatus("Custom colour replacement cleared.", "success");
+        setStatus(enabled ? "Colour replacement applied to matching page colours." : "Custom colour replacement cleared.", "success");
     } catch (error) {
         setStatus(friendlyError(error), "error");
     }
@@ -240,7 +201,7 @@ function updateControlsFromPrefs(prefs) {
         ...(prefs.asterickVisualSettings || {})
     };
 
-    $("contrastLevel").value = prefs.asterickContrastLevel ?? (prefs.asterickContrast ? 125 : settings.contrast);
+    $("contrastLevel").value = prefs.asterickVisualSettings?.contrast ?? prefs.asterickContrastLevel ?? (prefs.asterickContrast ? 125 : 100);
     $("saturation").value = settings.saturation;
     $("brightness").value = settings.brightness;
     $("sharpness").value = settings.sharpness;
@@ -315,8 +276,8 @@ $("colorPreset").addEventListener("change", () => {
     }
 });
 
-$("applyRemap").addEventListener("click", applyRemapping);
-$("clearRemap").addEventListener("click", clearRemapping);
+$("applyRemap").addEventListener("click", () => setRemapping(true));
+$("clearRemap").addEventListener("click", () => setRemapping(false));
 
 focusToggle.addEventListener("change", () => applyFocus(focusToggle.checked));
 focusStrength.addEventListener("change", changeFocusOptions);
@@ -355,10 +316,9 @@ $("letterSpacing").addEventListener("input", async () => {
     } catch (error) { setStatus(friendlyError(error), "error"); }
 });
 
-$("restoreButton").addEventListener("click", async () => {
-    updateControlsFromPrefs({});
+restoreButton.addEventListener("click", async () => {
+    clearTimeout(visualUpdateTimer);
     const defaults = { ...DEFAULT_VISUAL_SETTINGS };
-    remapEnabledState = false;
     $("colorPreset").value = "custom";
     updateControlsFromPrefs({});
     try {
@@ -375,14 +335,6 @@ $("restoreButton").addEventListener("click", async () => {
             asterickLetterSpacing: 0
         });
         await sendPage({ type: "MASTER", value: false });
-        await sendPage({ type: "ASTERICK_SET_VISUAL_ADJUSTMENTS", settings: defaults });
-        await sendPage({ type: "ASTERICK_CLEAR_COLOR_REMAP" });
-        await sendPage({ type: "FONT_SIZE", value: 100 });
-        await sendPage({ type: "FONT", value: "" });
-        await sendPage({ type: "LINE_SPACING", value: 1.4 });
-        await sendPage({ type: "LETTER_SPACING", value: 0 });
-        focusToggle.checked = false;
-        updateFocusCopy(false);
         setStatus("Original supported appearance restored.", "success");
     } catch (error) {
         setStatus(friendlyError(error), "error");
