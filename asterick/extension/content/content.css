@@ -108,3 +108,42 @@ html.asterick-calm-mode *::after {
 }
 
 #asterick-host { all: initial; }
+/* Keep Amazon's gallery, variant pickers, and purchase controls in their native DOM.
+   Scoping to the document class also styles sections Amazon replaces after a selection. */
+html.asterick-product-glass body,
+html.asterick-product-glass #a-page,
+html.asterick-product-glass #dp {
+    background: radial-gradient(ellipse at 85% 5%, #75405d 0, transparent 45%), #211923 !important;
+}
+html.asterick-product-glass #dp-container {
+    background: transparent !important;
+    padding: clamp(10px, 2vw, 28px);
+}
+html.asterick-product-glass :is(#leftCol, #centerCol, #rightCol) {
+    box-sizing: border-box;
+    background: linear-gradient(145deg, #fffafdf7, #f3e9f3f2);
+    color: #231b26;
+    padding: clamp(10px, 1.4vw, 22px);
+    border: 1px solid #ffffffa8;
+    border-radius: 24px;
+    box-shadow: 0 12px 36px #100b142b;
+}
+html.asterick-product-glass #dp-container > :not(#ppd):not(script):not(style):not(:empty) {
+    background-color: #faf5f9;
+    color: #231b26;
+}
+#asterick-product-toolbar {
+    position: fixed;
+    bottom: 18px;
+    left: 16px;
+    z-index: 9999;
+}
+#asterick-product-toolbar button {
+    cursor: pointer;
+    padding: 10px 16px;
+    border-radius: 30px;
+    color: #fff;
+    background: #392937ee;
+    border: 1px solid #dbb1c9;
+    font: 600 14px/1.4 system-ui, sans-serif;
+}

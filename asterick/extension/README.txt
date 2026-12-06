@@ -1,15 +1,9 @@
 ASTERICK ACCESSIBILITY ASSISTANT 0.8.0 — VISUAL ADJUSTMENTS
 =========================================================
 
-This is an update to the existing Asterick unpacked extension, not a separate feature folder.
-
 INSTALL
 -------
-1. Back up your current Asterick extension folder.
-2. Extract this ZIP and open the inner Asterick_Accessibility_Assistant_0_8_0 folder.
-3. Copy manifest.json and the content, popup and background folders into the exact existing extension folder loaded by Chrome. Replace files when asked. Keep any assets folder.
-4. Open chrome://extensions and click Reload on the original Asterick entry. Its version should show 0.8.0.
-5. Refresh the website with Ctrl+Shift+R. Keep other Asterick copies disabled.
+In chrome://extensions enable Developer mode, click Load unpacked, and select this folder (asterick/extension). After updating the code, reload the extension and refresh the website.
 
 NEW VISUAL ADJUSTMENTS
 ----------------------
@@ -59,8 +53,8 @@ metadata only; the scanner does not understand image contents or perform OCR. Th
 report includes the origin only, omitting the document title, path, query, and fragment.
 
 AMAZON TEST
-1. Open chrome://extensions. Keep your existing 0.8.0 extension enabled as a backup.
-2. Click Load unpacked and select this folder: Asterick_Accessibility_Assistant_0_8_0_SCANNER_DEV
+1. Open chrome://extensions and enable Developer mode.
+2. Load or reload asterick/extension.
 3. Open or refresh https://www.amazon.in/ (or your usual Amazon marketplace).
 4. The normal Amazon page Console runs in the webpage's JavaScript world. Chrome keeps
    extension content scripts in an isolated world, so

@@ -503,6 +503,11 @@
         const titleCandidates = safeQuery(element, "h2 a, [data-cy='title-recipe'] a, h2");
         const allImageNodes = safeQuery(element, "img");
         const imageNodes = allImageNodes.slice(0, MAX_IMAGES_PER_CARD);
+        const productImage = element.querySelector("img.s-image");
+        // Amazon can place the brand in a separate h2. Keep the visible linked
+        // heading for presentation even if inference flags conflicting metadata.
+        const linkedHeading = element.querySelector("a[href] h2, h2 a[href]");
+        const imageUrl = productImage?.currentSrc || productImage?.getAttribute("src");
         const titleEvidenceTruncated = titleCandidates.length > MAX_TITLE_NODES || allImageNodes.length > MAX_IMAGES_PER_CARD;
         const images = imageNodes.map(image => ({
             alt: clean(image.getAttribute("alt"), 160),
@@ -581,6 +586,7 @@
                 asin: cardIdentity.asin,
                 nestedAsins,
                 title: titleResolution.title,
+                displayTitle: clean(linkedHeading?.textContent, 300) || titleResolution.title,
                 titleStatus: titleResolution.titleStatus,
                 titleConfidence: titleResolution.titleConfidence,
                 titleEvidence: titleResolution.titleEvidence,
@@ -589,6 +595,8 @@
                 canonicalProductUrl: cardIdentity.url,
                 canonicalProductUrlStatus: cardIdentity.status,
                 canonicalProductUrlEvidence: cardIdentity.evidence,
+                imageUrl: imageUrl && /^https:\/\//i.test(imageUrl) ? safeHref(imageUrl) : "",
+                reviewCountText: firstText(element, ["a[href*='customerReviews'] .s-underline-text", "[data-cy='reviews-block'] .s-underline-text"]),
                 priceText: firstText(element, [".a-price .a-offscreen", ".a-price"]),
                 ratingText: firstText(element, ["[aria-label*='out of 5' i]", ".a-icon-alt"]),
                 sponsored,

@@ -1070,6 +1070,7 @@
 
                 case "MASTER":
                     if (!message.value) {
+                        window.AsterickAmazonView?.disable();
                         setFocusMode(false, "balanced", false, "pastel");
                         applyVisualAdjustments({ ...DEFAULT_VISUAL_SETTINGS }, false);
                         resetTypography();
@@ -1078,7 +1079,7 @@
                     return false;
 
                 case "ASTERICK_GET_FOCUS_STATE":
-                    sendResponse({ success: true, enabled: focusActive, strength: focusStrength, treatment: focusTreatment, visualSettings });
+                    sendResponse({ success: true, enabled: focusActive, strength: focusStrength, treatment: focusTreatment, visualSettings, amazonView: window.AsterickAmazonView?.state() });
                     return false;
 
                 default:
