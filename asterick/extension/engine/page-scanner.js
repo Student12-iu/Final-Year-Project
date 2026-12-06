@@ -1,5 +1,5 @@
 /* ==========================================================
-   ASTERICK PAGE SCANNER — DEVELOPMENT MILESTONE 0.5.0
+   ASTERICK PAGE SCANNER — DEVELOPMENT MILESTONE 0.5.1
    Passive DOM inspection and heuristic component extraction.
    This module never styles, hides, blurs, or changes the page.
    ========================================================== */
@@ -8,7 +8,7 @@
 
     if (window.__ASTERICK_PAGE_SCANNER__) return;
 
-    const VERSION = "0.5.0";
+    const VERSION = "0.5.1";
     const MAX_CANDIDATES = 1600;
     const MAX_COMPONENTS = 240;
     const MAX_CARDS = 100;
@@ -23,7 +23,8 @@
     const MAX_ARTICLE_PARAGRAPHS = 80;
     const MAX_ARTICLE_TEXT = 30000;
     const MAX_ARTICLE_CANDIDATES = 80;
-    const ARTICLE_BODY_SELECTOR = "article, [role='article'], [itemprop='articleBody'], [class*='article-body' i], [class*='story-body' i], [class*='news-body' i], [class*='article-content' i], [class*='story-content' i], [class*='innerbody' i]";
+    const ARTICLE_BODY_SELECTOR = "article, [role='article'], [itemprop='articleBody'], [data-articlebody='1'], [class*='article-body' i], [class*='story-body' i], [class*='news-body' i], [class*='article-content' i], [class*='story-content' i], [class*='innerbody' i]";
+    const DOCUMENT_LINK_SELECTOR = "a[href$='.pdf' i], a[href*='.pdf?' i], a[href*='.pdf#' i], a[href*='/Forms/AllItems.aspx' i]";
     const IGNORE_SELECTOR = "#asterick-host, #asterick-host *, [data-asterick-owned], script, style, noscript, template, svg, path";
 
     const CARD_SELECTOR = "[data-component-type='s-search-result'], [data-asin]:not([data-asin=''])";
@@ -33,6 +34,7 @@
         "input[name='field-keywords'], #twotabsearchtextbox"
     ];
     const GENERIC_PAGE_CANDIDATE_SELECTORS = [
+        DOCUMENT_LINK_SELECTOR,
         "nav, [role='navigation'], [role='search'], main, [role='main'], article, [role='article'], aside, form",
         "form[role='search'], form:has(input[type='search']), input[type='search'], [aria-label*='search' i]",
         "[data-ad], [data-ad-details], [aria-label*='advertisement' i], [aria-label*='sponsored' i], [class*='advert' i], [id*='advert' i], [class*='sponsored' i], [id*='sponsored' i], [role='alert']",
@@ -636,7 +638,38 @@
         return false;
     }
 
+    // TOI interleaves inline story text, paragraph breaks and embedded widgets
+    // inside its explicitly marked body. Keep inline links in the sentence.
+    function markedArticleParagraphs(body) {
+        const paragraphs = [];
+        let paragraph = "";
+        function flush() {
+            const text = clean(paragraph, 2400);
+            if (text && paragraphs.length < MAX_ARTICLE_PARAGRAPHS) paragraphs.push(text);
+            paragraph = "";
+        }
+        function visit(node) {
+            if (paragraphs.length >= MAX_ARTICLE_PARAGRAPHS) return;
+            if (node.nodeType === Node.TEXT_NODE) {
+                paragraph += node.nodeValue.slice(0, Math.max(0, 4800 - paragraph.length));
+                return;
+            }
+            if (!(node instanceof Element) || excludedArticleSubtree(node)) return;
+            if (node.matches("br, .id-r-component.br")) { flush(); return; }
+            if (node.matches("script, style, template, nav, aside, footer, figure, button, [hidden], [aria-hidden='true'], [data-ad], [id^='div-gpt-ad'], .vdo_embedd, .leadmedia, .js_tbl_readmore_btn")) return;
+            if (node.matches(".cdatainfo") && /^(?:you can also check|also read)\s*:/i.test(textOf(node))) return;
+            const block = node.matches("p, div, section");
+            if (block) flush();
+            for (const child of node.childNodes) visit(child);
+            if (block) flush();
+        }
+        visit(body);
+        flush();
+        return paragraphs;
+    }
+
     function articleParagraphs(body) {
+        if (body.matches("[data-articlebody='1']")) return markedArticleParagraphs(body);
         const paragraphs = [];
         const nodes = safeQuery(body, "p, [itemprop='articleBody'] p, [class*='para' i], [class*='paragraph' i]");
         for (const node of nodes.slice(0, MAX_ARTICLE_PARAGRAPHS * 3)) {
@@ -686,6 +719,9 @@
                     if (parent.matches("main, [role='main']")) break;
                 }
             }
+            if (body.matches("[data-articlebody='1']")) {
+                shell = body.closest("[id^='toi-article-container'], article, .innerbody") || shell;
+            }
             if (seen.has(body) || articles.length >= MAX_ARTICLES) continue;
             seen.add(body);
             const headlineNode = safeQuery(shell, "h1, [itemprop='headline'], [class*='headline' i], [class*='article-title' i], [class*='story-title' i]")
@@ -708,6 +744,7 @@
 
             const bodyRecord = {
                 ...describeElement(body), componentId: `article-content-${elementId(body)}`,
+                text: clean(articleText),
                 role: "article-content", componentType: "article-content", evidence: ["bounded paragraph text within article-body candidate", "headline shares article/story ancestor"],
                 heuristic: true, heuristicConfidence: "medium", confidenceBasis: "article body selector and associated headline",
                 articleMetadata: { headline, text: articleText.slice(0, MAX_ARTICLE_TEXT), paragraphCount: paragraphs.length }
@@ -844,6 +881,19 @@
         if (!detection) return null;
         const textRoles = ["navigation", "advertisement", "notification", "promotional-banner", "price", "search", "form", "heading", "filter-group", "content-region", "article-headline", "article-content", "news-card", "link"].includes(detection.role);
         const record = describeElement(element, textRoles);
+        if (detection.role === "link" && element.matches(DOCUMENT_LINK_SELECTOR)) {
+            // A row can contain several identically named sets across subjects.
+            // Keep its shared label separate from the visible anchor text.
+            const cell = element.closest("td, th");
+            const firstLink = cell?.querySelector("a[href]");
+            if (firstLink) {
+                const prefix = document.createRange();
+                prefix.selectNodeContents(cell);
+                prefix.setEndBefore(firstLink);
+                const label = clean(prefix.toString(), 180).replace(/:\s*$/, "");
+                if (label) record.linkContext = label;
+            }
+        }
         if (detection.role === "image") {
             record.imageMetadata = {
                 alt: clean(element.getAttribute("alt"), 180),
@@ -1014,6 +1064,7 @@
         if (mutation.type === "attributes") {
             const target = mutation.target;
             const inCard = target.matches(CARD_SELECTOR) || target.closest(CARD_SELECTOR);
+            if (mutation.attributeName === "href") return target.matches("a");
             if (mutation.attributeName === "class") {
                 const oldTokens = new Set(String(mutation.oldValue || "").split(/\s+/).filter(token => token && !/^asterick-/i.test(token)));
                 const newTokens = new Set(String(target.getAttribute("class") || "").split(/\s+/).filter(token => token && !/^asterick-/i.test(token)));
@@ -1039,10 +1090,16 @@
         if (mutation.type === "characterData") {
             const target = mutation.target.parentElement;
             if (!target || isAsterickGenerated(target)) return false;
+            if (target.closest(DOCUMENT_LINK_SELECTOR) || target.closest("td, th")?.querySelector(DOCUMENT_LINK_SELECTOR)) return true;
             return Boolean(target.closest(CARD_SELECTOR) || target.closest(ARTICLE_BODY_SELECTOR) || target.closest("[role='alert'], [role='region'], [role='search'], [role='navigation'], main, nav, article, section, aside, [class*='banner'], [class*='promo'], [class*='deal'], [class*='hero']"));
         }
         if (mutation.type === "childList") {
             const target = mutation.target instanceof Element ? mutation.target : mutation.target.parentElement;
+            if (target?.closest(DOCUMENT_LINK_SELECTOR) || target?.closest("td, th")?.querySelector(DOCUMENT_LINK_SELECTOR)) return true;
+            for (const node of [...mutation.addedNodes, ...mutation.removedNodes]) {
+                if (node instanceof Element && !isAsterickGenerated(node) &&
+                    (node.matches(DOCUMENT_LINK_SELECTOR) || node.querySelector(DOCUMENT_LINK_SELECTOR))) return true;
+            }
             if (target && (target.matches(CARD_SELECTOR) || target.closest(CARD_SELECTOR))) return true;
             if (target?.closest?.(ARTICLE_BODY_SELECTOR)) return true;
             if (target && target.matches("[role='alert'], [role='status'], [aria-live], [role='region'], [role='search'], [role='navigation'], main, nav, article, section, aside, form, [class*='announcement' i], [class*='notice' i], [class*='banner'], [class*='promo'], [class*='deal'], [class*='hero']")) return true;
@@ -1103,7 +1160,7 @@
                 subtree: true,
                 characterData: true,
                 attributes: true,
-                attributeFilter: ["alt", "aria-label", "class", "data-ad", "data-ad-details", "data-asin", "data-component-type", "src", "title"],
+                attributeFilter: ["alt", "aria-label", "class", "data-ad", "data-ad-details", "data-asin", "data-component-type", "href", "src", "title"],
                 attributeOldValue: true
             });
         } catch (error) {

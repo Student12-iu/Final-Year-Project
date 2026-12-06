@@ -86,6 +86,7 @@
             text: normalizeText(component.text, MAX_COMPONENT_TEXT),
             accessibleName: normalizeText(component.accessibleName, 240),
             href: normalizeText(component.href, 700),
+            ...(component.linkContext ? { linkContext: normalizeText(component.linkContext, 180) } : {}),
             actions: (Array.isArray(component.actions) ? component.actions : []).slice(0, 8).map(action => ({
                 id: normalizeText(action.elementId, 100),
                 role: normalizeText(action.role, 50),
