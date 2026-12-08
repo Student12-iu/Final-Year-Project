@@ -32,7 +32,10 @@
         "video", "canvas", "iframe", "[role]", "[aria-label]"
     ].join(",");
 
+    const amazonView = window.AsterickAmazonView;
     let focusActive = false;
+    // Amazon uses a document theme. Only the generic treatment needs surface classification.
+    const usesSurfaceScan = () => focusActive && !amazonView;
     let focusStrength = "balanced";
     let focusTreatment = "pastel";
     let scanTimer = null;
@@ -316,7 +319,7 @@
     }
 
     async function scanPage() {
-        if ((!focusActive && !hasDynamicVisualSettings()) || !document.body) return;
+        if ((!usesSurfaceScan() && !hasDynamicVisualSettings()) || !document.body) return;
         if (scanRunning) {
             scanQueued = true;
             return;
@@ -331,12 +334,12 @@
                 : Array.from(document.body.querySelectorAll(SEMANTIC_SURFACE_SELECTOR)).slice(0, MAX_ELEMENTS_PER_SCAN);
 
             for (let start = 0; start < elements.length; start += SCAN_CHUNK_SIZE) {
-                if (!focusActive && !hasDynamicVisualSettings()) break;
+                if (!usesSurfaceScan() && !hasDynamicVisualSettings()) break;
                 const end = Math.min(start + SCAN_CHUNK_SIZE, elements.length);
                 for (let index = start; index < end; index++) {
                     try {
                         const element = elements[index];
-                        if (focusActive && element.matches(SEMANTIC_SURFACE_SELECTOR)) classifyAndStyle(element);
+                        if (usesSurfaceScan() && element.matches(SEMANTIC_SURFACE_SELECTOR)) classifyAndStyle(element);
                         if (Number(visualSettings.shadowReduction) > 0) applyShadowReduction(element);
                         if (visualSettings.remapEnabled) applyColourReplacement(element);
                         if (Number(visualSettings.sharpness) > 0) applySharpness(element);
@@ -349,7 +352,7 @@
                 }
             }
 
-            if (statusNode && focusActive) {
+            if (statusNode && usesSurfaceScan()) {
                 const surfaces = document.querySelectorAll(
                     ".asterick-calm-surface, .asterick-calm-poster, .asterick-calm-ad"
                 ).length;
@@ -357,12 +360,12 @@
             }
         } finally {
             scanRunning = false;
-            if (scanQueued && (focusActive || hasDynamicVisualSettings())) scheduleScan(80);
+            if (scanQueued && (usesSurfaceScan() || hasDynamicVisualSettings())) scheduleScan(80);
         }
     }
 
     function scheduleScan(delay = 320) {
-        if (!focusActive && !hasDynamicVisualSettings()) return;
+        if (!usesSurfaceScan() && !hasDynamicVisualSettings()) return;
         if (scanTimer) clearTimeout(scanTimer);
         scanTimer = setTimeout(() => {
             scanTimer = null;
@@ -374,7 +377,7 @@
         if (mutationObserver) mutationObserver.disconnect();
 
         mutationObserver = new MutationObserver(mutations => {
-            if (!focusActive && !hasDynamicVisualSettings()) return;
+            if (!usesSurfaceScan() && !hasDynamicVisualSettings()) return;
             const hasAddedNodes = mutations.some(mutation => mutation.addedNodes.length > 0);
             if (hasAddedNodes) scheduleScan(250);
         });
@@ -444,18 +447,19 @@
             clearCalmClasses();
         }
 
-        document.documentElement.classList.toggle("asterick-calm-mode", focusActive);
+        document.documentElement.classList.toggle("asterick-calm-mode", usesSurfaceScan());
+        amazonView?.setEnabled(focusActive, () => setFocusMode(false));
 
         if (shadow) {
             if (toggleInput) toggleInput.checked = focusActive;
             if (strengthInput) strengthInput.value = focusStrength;
             shadow.getElementById("af-treatment").value = focusTreatment;
             if (statusNode) statusNode.textContent = focusActive
-                ? "Calm Focus is starting…"
+                ? (amazonView ? "Amazon Calm Focus is on." : "Calm Focus is starting…")
                 : "Calm Focus is off. The original page styling is restored.";
         }
 
-        if (focusActive) {
+        if (usesSurfaceScan()) {
             const settings = getStrengthSettings();
             document.documentElement.style.setProperty(
                 "--asterick-poster-saturation",
@@ -850,8 +854,8 @@
 
         if (visualSettings.remapEnabled || visualSettings.shadowReduction > 0 || visualSettings.sharpness > 0) {
             startDynamicMonitoring();
-            if (focusActive) scheduleScan(0);
-        } else if (!focusActive) {
+            if (usesSurfaceScan()) scheduleScan(0);
+        } else if (!usesSurfaceScan()) {
             stopDynamicMonitoring();
         }
 
@@ -905,7 +909,7 @@
         panel.innerHTML = `
             <div class="title">Asterick</div>
             <div class="sub">Accessibility · calmer colours, fonts and spacing</div>
-            <div class="row"><div><div class="label">Calm Focus</div><div class="small">Turn bright panels into soft, translucent glass surfaces.</div></div><input class="toggle" id="af-toggle" type="checkbox"></div>
+            <div class="row"><div><div class="label">Calm Focus</div><div class="small">${amazonView ? "Apply the plum shopping theme across Amazon." : "Turn bright panels into soft, translucent glass surfaces."}</div></div><input class="toggle" id="af-toggle" type="checkbox"></div>
             <div class="row"><label class="label" for="af-strength">Intensity</label><select class="select" id="af-strength"><option value="gentle">Gentle</option><option value="balanced" selected>Balanced</option><option value="strong">Strong</option></select></div>
             <div class="row"><label class="label" for="af-treatment">Colour style</label><select class="select" id="af-treatment"><option value="pastel" selected>Glass pastels (preserve hue)</option><option value="muted">Cool frosted glass</option></select></div>
             <div class="divider"></div>
@@ -920,6 +924,11 @@
             <div class="small">For custom colour replacement, highlight cues, image sharpness and shadows, open the Asterick toolbar popup.</div>
             <div class="status" id="af-status">Calm Focus is off.</div>
         `;
+        if (amazonView) {
+            for (const id of ["af-strength", "af-treatment"]) {
+                panel.querySelector("#" + id).closest(".row").style.display = "none";
+            }
+        }
         wrapper.append(panel, fab);
         shadow.appendChild(wrapper);
         document.body.appendChild(host);
@@ -1054,7 +1063,7 @@
                 case "ASTERICK_CLEAR_COLOR_REMAP":
                     visualSettings.remapEnabled = false;
                     restoreColourReplacement();
-                    if (!hasDynamicVisualSettings() && !focusActive) stopDynamicMonitoring();
+                    if (!hasDynamicVisualSettings() && !usesSurfaceScan()) stopDynamicMonitoring();
                     sendResponse({ success: true });
                     return false;
 
@@ -1070,7 +1079,6 @@
 
                 case "MASTER":
                     if (!message.value) {
-                        window.AsterickAmazonView?.disable();
                         setFocusMode(false, "balanced", false, "pastel");
                         applyVisualAdjustments({ ...DEFAULT_VISUAL_SETTINGS }, false);
                         resetTypography();
@@ -1079,7 +1087,7 @@
                     return false;
 
                 case "ASTERICK_GET_FOCUS_STATE":
-                    sendResponse({ success: true, enabled: focusActive, strength: focusStrength, treatment: focusTreatment, visualSettings, amazonView: window.AsterickAmazonView?.state() });
+                    sendResponse({ success: true, enabled: focusActive, strength: focusStrength, treatment: focusTreatment, visualSettings, amazonStorefront: Boolean(amazonView) });
                     return false;
 
                 default:

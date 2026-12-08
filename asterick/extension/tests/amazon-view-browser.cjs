@@ -18,24 +18,56 @@ test("Amazon glass view follows native controls, updates and restores", async t 
         <h2>Brand</h2><a href="/dp/${asin}"><h2>${title}</h2></a>
         <span class="a-price"><span class="a-offscreen">₹999</span></span>
         <span class="s-sponsored-label-text">Sponsored</span></article>`;
-    await page.route("https://www.amazon.in/**", route => route.fulfill({
+    await page.route("https://www.amazon.in/**", route => {
+        const pathname = new URL(route.request().url()).pathname;
+        const nativePages = {
+            "/": '<main id="pageContent"><div id="gwm-window-layout"><ul><li class="gwm-window-tile"><a href="/deals">Seasonal offer</a></li></ul></div><div class="a-cardui"><h2>Shop by category</h2><a href="/deals">Deals</a></div></main>',
+            "/deals": '<main><article data-testid="product-card"><a href="/s?k=shoes">Shoes</a></article></main>',
+            "/gp/cart/view.html": '<main id="sc-active-cart"><label>Quantity <select><option>1</option><option>2</option></select></label></main>',
+            "/your-account": '<main><a class="ya-card" href="/checkout">Checkout</a></main>',
+            "/checkout": '<main id="checkoutDisplayPage"><label>Delivery instructions<input></label></main>',
+            "/s/empty": '<main><h1>No results</h1></main>'
+        };
+        return route.fulfill({
         contentType: "text/html; charset=utf-8",
-        body: new URL(route.request().url()).pathname.startsWith("/dp/")
+        body: nativePages[pathname] ?? (pathname.startsWith("/dp/")
             ? '<main id="dp-container"><div id="centerCol"><h1 id="productTitle">Walking Shoes</h1><button onclick="this.textContent=\'Blue selected\'">Blue</button></div></main>'
-            : `<form action="/s"><input id="twotabsearchtextbox" name="k" value="Shoes"></form>
+            : `<a id="nav-cart" href="/gp/cart/view.html">Cart</a><form action="/s"><input id="twotabsearchtextbox" name="k" value="Shoes"></form>
             <aside id="s-refinements"><a href="/s?k=red">Red</a></aside>
             <select id="s-result-sort-select" onchange="document.body.dataset.sort=this.value">
                 <option>Featured</option><option value="price">Low price</option></select>
             ${product("B012345678", "Walking Shoes")}
-            <nav class="s-pagination-strip"><a href="/s?k=next">Next</a></nav>`
-    }));
-    await page.goto("https://www.amazon.in/s?k=shoes");
+            <nav class="s-pagination-strip"><a href="/s?k=next">Next</a></nav>`)
+        });
+    });
+    await page.goto("https://www.amazon.in/");
     const worker = ctx.serviceWorkers().find(w => w.url().includes(id)) || await ctx.waitForEvent("serviceworker");
     const popup = await ctx.newPage();
     await popup.goto(`chrome-extension://${id}/popup/popup.html`);
     await page.bringToFront();
     await popup.reload();
-    await popup.locator("#amazonView").check();
+    // A saved pilot preference must never override the main Calm Focus switch.
+    await worker.evaluate(() => chrome.storage.local.set({asterickAmazonResultsView: true}));
+    await page.reload();
+    assert.equal(await page.locator("html.asterick-amazon-glass").count(), 0);
+    const theme = page.locator("html.asterick-amazon-glass");
+    const surface = page.locator(".a-cardui");
+    const original = await surface.evaluate(el => getComputedStyle(el).backgroundImage);
+    await popup.locator("#focusToggle").check();
+    await theme.waitFor();
+    assert.match(await surface.evaluate(el => getComputedStyle(el).backgroundImage), /linear-gradient/);
+    assert.equal(await page.locator(".asterick-calm-mode, .asterick-calm-surface").count(), 0);
+    await page.evaluate(() => { document.documentElement.className = "a-js"; });
+    await theme.waitFor();
+    assert.equal(await page.locator(".asterick-amazon-offers a").getAttribute("href"), "https://www.amazon.in/deals");
+    assert.equal(await page.locator("#gwm-window-layout").isVisible(), false);
+    await page.getByRole("button", {name: "Show all offers"}).click();
+    await page.getByRole("link", {name: "Seasonal offer"}).waitFor();
+    await page.reload();
+    await theme.waitFor();
+    await page.getByRole("link", {name: "Deals"}).click();
+    await theme.waitFor();
+    await page.getByRole("link", {name: "Shoes"}).click();
     const dialog = page.getByRole("dialog");
     const first = dialog.getByRole("link", {name: /Walking Shoes/});
     assert.match(await first.innerText(), /Sponsored/);
@@ -45,7 +77,7 @@ test("Amazon glass view follows native controls, updates and restores", async t 
     await first.click();
     await page.waitForURL("**/dp/B012345678");
     assert.equal(await dialog.count(), 0);
-    await page.locator("html.asterick-product-glass #productTitle").waitFor();
+    await theme.locator("#productTitle").waitFor();
     await page.getByRole("button", {name:"Blue", exact:true}).click();
     await page.getByRole("button", {name:"Blue selected"}).waitFor();
     await page.goBack();
@@ -64,8 +96,35 @@ test("Amazon glass view follows native controls, updates and restores", async t 
     await page.setViewportSize({width:390,height:844});
     await dialog.waitFor();
     assert.ok(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth));
+    await dialog.getByRole("link", {name:"Cart"}).click();
+    await theme.waitFor();
+    await page.getByLabel("Quantity").selectOption("2");
+    await page.goto("https://www.amazon.in/your-account");
+    await theme.waitFor();
+    await page.getByRole("link", {name:"Checkout"}).click();
+    await theme.waitFor();
+    await page.getByLabel("Delivery instructions").fill("Side door");
+    await page.goto("https://www.amazon.in/s/empty");
+    await theme.waitFor();
+    assert.equal(await dialog.count(), 0);
+    await page.goto("https://www.amazon.in/s?k=shoes");
     await dialog.getByRole("button", {name:"Original view"}).click();
     await dialog.waitFor({state:"detached"});
     assert.equal(await page.locator("#twotabsearchtextbox").isVisible(), true);
-    assert.equal(await worker.evaluate(async () => (await chrome.storage.local.get("asterickAmazonResultsView")).asterickAmazonResultsView), false);
+    assert.equal(await worker.evaluate(async () => (await chrome.storage.local.get("asterickFocusMode")).asterickFocusMode), false);
+    await page.goto("https://www.amazon.in/");
+    const widget = page.locator("#asterick-host");
+    await widget.locator(".fab").click();
+    await widget.locator("#af-toggle").check();
+    await theme.waitFor();
+    const other = await ctx.newPage();
+    await other.route("https://shop.example.test/", route => route.fulfill({contentType:"text/html", body:"<main>Example shop</main>"}));
+    await other.goto("https://shop.example.test/");
+    await other.locator("html.asterick-calm-mode").waitFor();
+    assert.equal(await other.locator(".asterick-amazon-glass").count(), 0);
+    await widget.locator("#af-toggle").uncheck();
+    await other.locator("html.asterick-calm-mode").waitFor({state:"detached"});
+    assert.equal(await surface.evaluate(el => getComputedStyle(el).backgroundImage), original);
+    assert.equal(await page.getByRole("button", {name: "Show all offers"}).count(), 0);
+    await page.getByRole("link", {name: "Seasonal offer"}).waitFor();
 });

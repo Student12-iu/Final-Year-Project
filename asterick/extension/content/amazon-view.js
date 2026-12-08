@@ -1,4 +1,4 @@
-/* Search-results renderer. Amazon owns the underlying page and all destinations. */
+/* Amazon Calm Focus. Theme the native storefront and enhance populated search results. */
 (() => {
     "use strict";
     if (window.AsterickAmazonView || !/^(www\.)?amazon\.(in|com)$/.test(location.hostname)) return;
@@ -35,18 +35,6 @@
         host?.remove();
         host = root = dialog = signature = null;
     }
-
-    async function preference(value) {
-        ++revision;
-        await chrome.storage.local.set({ [key]: value });
-        enabled = value;
-        refresh();
-    }
-
-    window.AsterickAmazonView = {
-        state: () => ({ supported: supported(), enabled }),
-        disable: () => preference(false)
-    };
 
     function make(tag, text) {
         const node = document.createElement(tag);
@@ -232,24 +220,5 @@ form { order:1; flex-basis:100%}
 
     window.addEventListener("asterick:page-scan-complete", refresh);
     window.addEventListener("pageshow", refresh);
-    chrome.storage.onChanged.addListener((changes, area) => {
-        if (area === "local" && changes[key]) {
-            ++revision;
-            enabled = Boolean(changes[key].newValue);
-            refresh();
-        }
-    });
-    chrome.runtime.onMessage.addListener((message, sender, reply) => {
-        if (message.type !== "ASTERICK_AMAZON_VIEW") return false;
-        preference(Boolean(message.enabled)).then(() => reply({
-            success: true,
-            message: !enabled ? "Original view restored." : dialog || productToolbar ? "Amazon shopping view enabled." : "Waiting for supported Amazon content."
-        })).catch(error => reply({ success: false, error: error.message }));
-        return true;
-    });
-    chrome.storage.local.get(key).then(prefs => {
-        if (revision) return;
-        enabled = Boolean(prefs[key]);
-        refresh();
-    });
+    window.addEventListener("popstate", refresh);
 })();

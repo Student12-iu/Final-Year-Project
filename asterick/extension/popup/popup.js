@@ -10,6 +10,7 @@ const focusStrength = $("focusStrength");
 const colorTreatment = $("colorTreatment");
 const statusElement = $("status");
 const restoreButton = $("restoreButton");
+let amazonStorefront = false;
 let remapEnabledState = false;
 let visualUpdateTimer = null;
 
@@ -90,6 +91,10 @@ async function sendPage(message) {
 }
 
 function updateFocusCopy(enabled) {
+    if (amazonStorefront) {
+        focusSubtext.textContent = enabled ? "On · Amazon shopping theme" : "Off · turn on the Amazon shopping theme";
+        return;
+    }
     focusSubtext.textContent = enabled
         ? "On · softens visually intense surfaces"
         : "Off · original site styling";
@@ -235,8 +240,8 @@ async function syncSettings() {
         updateControlsFromPrefs(prefs);
         const response = await sendPage({ type: "ASTERICK_GET_FOCUS_STATE" });
         if (response?.success) {
-            $("amazonPanel").hidden = !response.amazonView?.supported;
-            $("amazonView").checked = Boolean(response.amazonView?.enabled);
+            amazonStorefront = Boolean(response.amazonStorefront);
+            $("genericFocusOptions").hidden = amazonStorefront;
             focusToggle.checked = response.enabled;
             focusStrength.value = response.strength || focusStrength.value;
             colorTreatment.value = response.treatment || colorTreatment.value;
@@ -337,24 +342,9 @@ restoreButton.addEventListener("click", async () => {
             asterickLetterSpacing: 0
         });
         await sendPage({ type: "MASTER", value: false });
-        $("amazonView").checked = false;
         setStatus("Original supported appearance restored.", "success");
     } catch (error) {
         setStatus(friendlyError(error), "error");
-    }
-});
-
-$("amazonView").addEventListener("change", async () => {
-    const control = $("amazonView");
-    control.disabled = true;
-    try {
-        const result = await sendPage({ type: "ASTERICK_AMAZON_VIEW", enabled: control.checked });
-        setStatus(result.message, "success");
-    } catch (error) {
-        control.checked = !control.checked;
-        setStatus(friendlyError(error), "error");
-    } finally {
-        control.disabled = false;
     }
 });
 

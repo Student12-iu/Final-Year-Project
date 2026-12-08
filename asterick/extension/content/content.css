@@ -108,42 +108,203 @@ html.asterick-calm-mode *::after {
 }
 
 #asterick-host { all: initial; }
-/* Keep Amazon's gallery, variant pickers, and purchase controls in their native DOM.
-   Scoping to the document class also styles sections Amazon replaces after a selection. */
-html.asterick-product-glass body,
-html.asterick-product-glass #a-page,
-html.asterick-product-glass #dp {
-    background: radial-gradient(ellipse at 85% 5%, #75405d 0, transparent 45%), #211923 !important;
+/* The root switch themes native controls and newly inserted Amazon content in place. */
+html.asterick-amazon-glass {
+    --amz-canvas: radial-gradient(ellipse at 84% 5%, #66354f 0, transparent 42%),
+        radial-gradient(ellipse at 5% 28%, #422c4b 0, transparent 44%), #151219;
+    --amz-card: linear-gradient(145deg, #514151, #241d29);
+    --amz-line: #ffffff35;
+    --amz-ink: #fff6fc;
+    --amz-pink: #f3c9dd;
+    --amz-paper: #faf5f8;
+    background: #151219 !important;
 }
-html.asterick-product-glass #dp-container {
-    background: transparent !important;
-    padding: clamp(10px, 2vw, 28px);
+html.asterick-amazon-glass body {
+    min-height: 100vh;
+    background: var(--amz-canvas) fixed !important;
+    color: var(--amz-ink) !important;
 }
-html.asterick-product-glass :is(#leftCol, #centerCol, #rightCol) {
+html.asterick-amazon-glass :is(#a-page, #pageContent, #gw-layout, #desktop-grid-1,
+    #desktop-grid-2, #desktop-grid-3, #dp, #ppd, #dp-container, #sc-retail-cart-container,
+    .s-desktop-content, .s-main-slot, .s-result-list) { background-color: transparent !important; }
+
+/* Preserve the geometry and sprite images of the native search, cart and menu controls. */
+html.asterick-amazon-glass :is(#navbar, #nav-belt, #nav-main, #nav-mobile, #nav-ftr,
+    #navFooter, #navFooter .navFooterVerticalColumn, #navFooter .navFooterLine) {
+    background-color: #332731 !important;
+    color: var(--amz-ink) !important;
+}
+html.asterick-amazon-glass :is(#nav-main, #nav-subnav, #nav-progressive-subnav) {
+    background-color: #432f40 !important;
+    border-bottom: 1px solid var(--amz-line) !important;
+}
+html.asterick-amazon-glass #nav-subnav a { color: var(--amz-ink) !important; }
+html.asterick-amazon-glass #nav-search-bar-form {
+    border-radius: 24px !important;
+    background-color: #211922 !important;
+}
+html.asterick-amazon-glass #twotabsearchtextbox {
+    background: #211922 !important;
+    color: var(--amz-ink) !important;
+}
+html.asterick-amazon-glass #nav-search-submit-text {
+    background-color: var(--amz-pink) !important;
+    border-radius: 0 22px 22px 0 !important;
+}
+html.asterick-amazon-glass #nav-search-dropdown-card .nav-search-facade {
+    background-color: var(--amz-paper) !important;
+    color: #352335 !important;
+}
+
+/* Pale reading surfaces keep Amazon's form text, errors and action labels legible. */
+html.asterick-amazon-glass :is(main, [role="main"], #leftCol, #centerCol, #rightCol,
+    .a-box, #sc-active-cart, #sc-buy-box, #ordersContainer, #checkoutDisplayPage,
+    #authportal-main-section, #rhf, #s-refinements, #leftNav, .a-popover-inner) {
     box-sizing: border-box;
-    background: linear-gradient(145deg, #fffafdf7, #f3e9f3f2);
-    color: #231b26;
+    background: var(--amz-paper) !important;
+    color: #271c29 !important;
+    border-radius: 18px !important;
+}
+html.asterick-amazon-glass :is(main, [role="main"], #leftCol, #centerCol, #rightCol,
+    #sc-active-cart, #sc-buy-box, #ordersContainer, #checkoutDisplayPage) {
     padding: clamp(10px, 1.4vw, 22px);
-    border: 1px solid #ffffffa8;
+}
+html.asterick-amazon-glass :is(#dp-container, #desktop-grid-1, #desktop-grid-2, #desktop-grid-3) {
+    padding-inline: clamp(8px, 1.8vw, 28px);
+}
+html.asterick-amazon-glass .a-box { border-color: #d5c4ce !important; }
+html.asterick-amazon-glass :is(.a-button-primary, .a-button-primary .a-button-inner,
+    .a-button-buybox, .a-button-buybox .a-button-inner) {
+    background: var(--amz-pink) !important;
+    border-color: #ba8fa6 !important;
+    border-radius: 24px !important;
+    color: #291523 !important;
+}
+html.asterick-amazon-glass :is(.a-button-primary, .a-button-buybox) .a-button-text { color: #291523 !important; }
+
+/* Match the preview's dark card frames and clear image wells across browsing pages. */
+html.asterick-amazon-glass :is(.a-cardui, .a-carousel-card > .a-section,
+    [data-component-type="s-search-result"], [data-csa-c-item-type="deal"],
+    [data-testid="product-card"], .sc-list-item, .ya-card, .order-card) {
+    background: var(--amz-card) !important;
+    color: var(--amz-ink) !important;
+    border: 1px solid var(--amz-line) !important;
+    border-radius: 24px !important;
+    box-shadow: 0 12px 32px #0c071524 !important;
+}
+html.asterick-amazon-glass :is(.a-cardui-header, .a-cardui-body, .a-cardui-footer,
+    .a-cardui .a-cardui-footer > a, .sc-list-item-content, .ya-card__whole-card-link) {
+    background-color: transparent !important;
+    color: inherit !important;
+}
+html.asterick-amazon-glass :is(.a-cardui, .sc-list-item, .ya-card, .order-card,
+    [data-csa-c-item-type="deal"], [data-testid="product-card"], [data-component-type="s-search-result"])
+    :is(h2, h3, .a-color-base, .a-price, .a-truncate-full, .a-truncate-cut) {
+    color: inherit !important;
+}
+html.asterick-amazon-glass :is(.a-cardui, .sc-list-item, .ya-card, [data-testid="product-card"])
+    :is(a:not(.a-button-text), .a-color-secondary) { color: var(--amz-pink) !important; }
+html.asterick-amazon-glass .a-cardui a:has(.a-price, [class*="price" i]) {
+    background-color: var(--amz-paper) !important;
+    color: #352335 !important;
+    border-radius: 12px;
+}
+html.asterick-amazon-glass :is(.a-cardui img, .sc-product-image, .s-image, #imgTagWrapperId) {
+    border-radius: 12px;
+    background-color: #f5f2f4;
+}
+html.asterick-amazon-glass :focus-visible { outline: 3px solid #bc508a !important; outline-offset: 2px; }
+
+html.asterick-amazon-glass :is(#gwm-Deck, #gwm-Deck-cf, #gw-content, #gw-layout, #pageContent) {
+    background: transparent !important;
+    color: var(--amz-ink) !important;
+}
+html.asterick-amazon-glass .asterick-amazon-offers {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 16px;
+    margin: 16px clamp(16px, 2.5vw, 40px);
+    color: var(--amz-ink);
+}
+html.asterick-amazon-glass .asterick-amazon-offers h2 {
+    color: var(--amz-ink);
+    font: 650 clamp(24px, 3vw, 42px)/1.15 system-ui, sans-serif;
+    margin: 0;
+    letter-spacing: -.04em;
+}
+html.asterick-amazon-glass .asterick-amazon-offers button {
+    padding: 8px 18px;
+    border: 1px solid var(--amz-line);
     border-radius: 24px;
-    box-shadow: 0 12px 36px #100b142b;
-}
-html.asterick-product-glass #dp-container > :not(#ppd):not(script):not(style):not(:empty) {
-    background-color: #faf5f9;
-    color: #231b26;
-}
-#asterick-product-toolbar {
-    position: fixed;
-    bottom: 18px;
-    left: 16px;
-    z-index: 9999;
-}
-#asterick-product-toolbar button {
+    background: #392c3a;
+    color: var(--amz-ink);
     cursor: pointer;
-    padding: 10px 16px;
-    border-radius: 30px;
-    color: #fff;
-    background: #392937ee;
-    border: 1px solid #dbb1c9;
-    font: 600 14px/1.4 system-ui, sans-serif;
+    font: 600 15px/1.5 system-ui, sans-serif;
+}
+html.asterick-amazon-glass .asterick-amazon-offers > div {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+    gap: 16px;
+}
+html.asterick-amazon-glass .asterick-amazon-offers a {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    color: var(--amz-ink);
+    font: 600 16px/1.4 system-ui, sans-serif;
+    background: var(--amz-card);
+    border: 1px solid var(--amz-line);
+    border-radius: 20px;
+    text-decoration: none;
+}
+html.asterick-amazon-glass .asterick-amazon-offers a:hover { border-color: var(--amz-pink); }
+html.asterick-amazon-glass .asterick-amazon-offers img {
+    width: 100%;
+    height: clamp(100px, 11vw, 160px);
+    object-fit: contain;
+    background: #483a48;
+}
+html.asterick-amazon-glass .asterick-amazon-offers a span { padding: 12px 16px; }
+html.asterick-amazon-glass .asterick-amazon-offers:has([aria-expanded="false"]) + #gwm-window-layout,
+html.asterick-amazon-glass .asterick-amazon-offers:has([aria-expanded="true"]) > div,
+html.asterick-amazon-glass .asterick-amazon-offers > div:empty { display: none !important; }
+
+html.asterick-amazon-glass [data-testid="discount-asin-grid"] {
+    background: var(--amz-canvas) fixed !important;
+}
+html.asterick-amazon-glass [data-testid="discount-asin-grid"] :is([class*="GridItem-module__container"], [class*="GridRow-module__container"]) {
+    background: transparent !important;
+}
+html.asterick-amazon-glass [class*="DesktopRefinements-module__root"] {
+    background: var(--amz-paper) !important;
+    color: #271c29 !important;
+    border-radius: 18px;
+    padding: 12px;
+}
+html.asterick-amazon-glass [data-testid="product-card"] {
+    padding: 10px;
+}
+html.asterick-amazon-glass [data-testid="product-card"] :is([class*="ProductCard-module__title"], [class*="ProductCard-module__title"] *, [class*="ProductCard-module__"] a:not(.a-button-text)) {
+    color: var(--amz-ink) !important;
+}
+html.asterick-amazon-glass #twotabsearchtextbox::placeholder { color: #d5c5d1 !important; }
+
+/* Default to Amazon's dark reading ink over its numerous unmarked white sections. */
+html.asterick-amazon-glass #a-page {
+    background: var(--amz-paper) !important;
+    color: #271c29 !important;
+}
+html.asterick-amazon-glass :is(#gwm-Deck, #gw-layout, #dp, #sc-retail-cart-container) {
+    background: var(--amz-canvas) fixed !important;
+}
+html.asterick-amazon-glass :is(#nav-flyout-anchor, #nav-flyout-iss-anchor, .glow-toaster) { color: #271c29 !important; }
+html.asterick-amazon-glass #nav-belt { background-image: none !important; }
+html.asterick-amazon-glass #nav-search .nav-search-field { background-color: #211922 !important; }
+html.asterick-amazon-glass [data-testid="product-card"] [class*="badgeLabel"],
+html.asterick-amazon-glass [data-testid="product-card"] [class*="BadgeLabel"],
+html.asterick-amazon-glass [data-testid="product-card"] :is([class*="badgeLabel"], [class*="BadgeLabel"]) * {
+    color: #722047 !important;
+    background-color: var(--amz-paper) !important;
 }

@@ -1,6 +1,6 @@
 # Final-Year-Project
 
-Asterick is a Chrome extension that lets readers adjust a page’s appearance and focus on its content. It includes a page scanner and an optional Amazon shopping view for search results and product pages.
+Asterick is a Chrome extension that lets readers adjust a page’s appearance and focus on its content. On Amazon storefronts, **Calm Focus Mode** applies the plum shopping theme across pages and displays search results as a responsive product grid.
 
 ## Run Asterick
 
