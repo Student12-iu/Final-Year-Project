@@ -26,6 +26,7 @@
       "js": [
         "engine/page-model.js",
         "engine/page-scanner.js",
+        "content/product-cutouts.js",
         "content/amazon-view.js",
         "content/content.js"
       ],

@@ -14,8 +14,24 @@ test("Amazon glass view follows native controls, updates and restores", async t 
     const protocol = await ctx.browser().newBrowserCDPSession();
     const { id } = await protocol.send("Extensions.loadUnpacked", {path: path.resolve(__dirname, "..")});
     const page = await ctx.newPage();
+    const photoUrl = "https://m.media-amazon.com/images/I/test-product.png";
+    const photo = await page.evaluate(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 100;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "white";
+        ctx.fillRect(0, 0, 100, 100);
+        ctx.fillStyle = "navy";
+        ctx.fillRect(15, 30, 70, 40);
+        ctx.fillStyle = "white";
+        ctx.fillRect(23, 35, 54, 30);
+        return canvas.toDataURL().split(",")[1];
+    });
+    await ctx.route(photoUrl, route => route.fulfill({
+        contentType: "image/png", body: Buffer.from(photo, "base64")
+    }));
     const product = (asin, title) => `<article data-component-type="s-search-result" data-asin="${asin}">
-        <h2>Brand</h2><a href="/dp/${asin}"><h2>${title}</h2></a>
+        <h2>Brand</h2><a href="/dp/${asin}"><img class="s-image" src="${photoUrl}"><h2>${title}</h2></a>
         <span class="a-price"><span class="a-offscreen">₹999</span></span>
         <span class="s-sponsored-label-text">Sponsored</span></article>`;
     await page.route("https://www.amazon.in/**", route => {
@@ -31,7 +47,15 @@ test("Amazon glass view follows native controls, updates and restores", async t 
         return route.fulfill({
         contentType: "text/html; charset=utf-8",
         body: nativePages[pathname] ?? (pathname.startsWith("/dp/")
-            ? '<main id="dp-container"><div id="centerCol"><h1 id="productTitle">Walking Shoes</h1><button onclick="this.textContent=\'Blue selected\'">Blue</button></div></main>'
+            ? `<main id="dp-container"><div id="leftCol"><div id="imageBlock"><div id="main-image-container" style="background:white">
+               <img id="landingImage" src="${photoUrl}" alt="Walking shoes"></div></div></div>
+               <div id="centerCol"><h1 id="productTitle">Walking Shoes</h1><button onclick="this.textContent='Blue selected'">Blue</button>
+               <div id="voyagerNorthstarATF"><details><summary>Top highlights</summary>Material type: Mesh</details></div></div>
+               <section id="detailBulletsWrapper_feature_div"><h2>Product details</h2><div id="detailBullets_feature_div">
+               <ul class="detail-bullet-list"><li>Weight: 400 g</li></ul></div></section>
+               <section id="productDescription_feature_div"><h2>Product description</h2><p>Lightweight running shoes</p></section>
+               <section id="sims-simsContainer_feature_div_0"><div class="a-carousel-container"><h2>Similar shoes</h2>
+               <ol><li class="a-carousel-card" style="width:165px"><a href="/dp/B012345679">Trail Shoes</a></li></ol></div></section></main>`
             : `<a id="nav-cart" href="/gp/cart/view.html">Cart</a><form action="/s"><input id="twotabsearchtextbox" name="k" value="Shoes"></form>
             <aside id="s-refinements"><a href="/s?k=red">Red</a></aside>
             <select id="s-result-sort-select" onchange="document.body.dataset.sort=this.value">
@@ -56,6 +80,14 @@ test("Amazon glass view follows native controls, updates and restores", async t 
     await popup.locator("#focusToggle").check();
     await theme.waitFor();
     assert.match(await surface.evaluate(el => getComputedStyle(el).backgroundImage), /linear-gradient/);
+    await page.evaluate(() => {
+        document.querySelector("main").insertAdjacentHTML("beforeend", `<div id="desktop-grid-9"><article data-card-metrics-id="late">
+            <h2>More to explore</h2><ul class="feed-carousel"><li class="feed-carousel-card"><a href="/deals">More deals</a></li></ul>
+        </article></div>`);
+    });
+    for (const selector of ["[data-card-metrics-id=late]", ".feed-carousel-card"]) {
+        assert.match(await page.locator(selector).evaluate(el => getComputedStyle(el).backgroundImage), /linear-gradient/);
+    }
     assert.equal(await page.locator(".asterick-calm-mode, .asterick-calm-surface").count(), 0);
     await page.evaluate(() => { document.documentElement.className = "a-js"; });
     await theme.waitFor();
@@ -74,10 +106,38 @@ test("Amazon glass view follows native controls, updates and restores", async t 
     assert.match(await first.innerText(), /₹999/);
     assert.match(await first.getAttribute("href"), /\/dp\/B012345678$/);
     assert.equal(await dialog.getByRole("searchbox").inputValue(), "Shoes");
+    await first.locator("img[data-asterick-cutout]").waitFor();
     await first.click();
     await page.waitForURL("**/dp/B012345678");
     assert.equal(await dialog.count(), 0);
     await theme.locator("#productTitle").waitFor();
+    const hero = page.locator("#landingImage[data-asterick-cutout]");
+    await hero.waitFor();
+    assert.equal(await hero.getAttribute("src"), photoUrl);
+    assert.deepEqual(await hero.evaluate(async img => {
+        const mask = new Image();
+        mask.src = getComputedStyle(img).maskImage.slice(5, -2);
+        await mask.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 100;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(mask, 0, 0);
+        return [[1, 1], [16, 32], [50, 50]].map(([x, y]) => ctx.getImageData(x, y, 1, 1).data[3]);
+    }), [0, 255, 255]);
+    assert.equal(await page.locator("#imageBlock").evaluate(el => getComputedStyle(el).backgroundImage), "none");
+    assert.equal(await page.locator("#main-image-container").evaluate(el => getComputedStyle(el).backgroundColor), "rgba(0, 0, 0, 0)");
+    await hero.evaluate(img => {
+        const canvas = document.createElement("canvas");
+        img.src = canvas.toDataURL();
+    });
+    await hero.waitFor({ state: "detached" });
+    for (const selector of ["#voyagerNorthstarATF", "#detailBulletsWrapper_feature_div",
+        "#productDescription_feature_div", ".a-carousel-container", ".a-carousel-card"]) {
+        assert.match(await page.locator(selector).evaluate(el => getComputedStyle(el).backgroundImage), /linear-gradient/, selector);
+    }
+    assert.equal(await page.locator(".a-carousel-card").evaluate(el => el.getBoundingClientRect().width), 165);
+    await page.getByText("Top highlights").click();
+    assert.equal(await page.locator("details").getAttribute("open"), "");
     await page.getByRole("button", {name:"Blue", exact:true}).click();
     await page.getByRole("button", {name:"Blue selected"}).waitFor();
     await page.goBack();
@@ -108,8 +168,11 @@ test("Amazon glass view follows native controls, updates and restores", async t 
     await theme.waitFor();
     assert.equal(await dialog.count(), 0);
     await page.goto("https://www.amazon.in/s?k=shoes");
+    await dialog.locator("img[data-asterick-cutout]").first().waitFor();
     await dialog.getByRole("button", {name:"Original view"}).click();
     await dialog.waitFor({state:"detached"});
+    assert.equal(await page.locator("[data-asterick-cutout]").count(), 0);
+    assert.equal(await page.locator(".s-image").first().getAttribute("src"), photoUrl);
     assert.equal(await page.locator("#twotabsearchtextbox").isVisible(), true);
     assert.equal(await worker.evaluate(async () => (await chrome.storage.local.get("asterickFocusMode")).asterickFocusMode), false);
     await page.goto("https://www.amazon.in/");

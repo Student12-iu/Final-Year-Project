@@ -1,6 +1,15 @@
 /* Asterick Calm Focus service worker.
    Page styling runs in the content script. The popup uses
    chrome.scripting to recover the content bridge if needed. */
+importScripts("product-mask.js");
+
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+    if (message?.type !== "ASTERICK_PRODUCT_MASK" ||
+        !/^https:\/\/(?:www\.)?amazon\.(?:in|com)\//.test(sender.url || "")) return;
+    productMask(message.url).then(reply, () => reply(null));
+    return true;
+});
+
 chrome.runtime.onInstalled.addListener(() => {
     console.info("Asterick Calm Focus installed.");
 });

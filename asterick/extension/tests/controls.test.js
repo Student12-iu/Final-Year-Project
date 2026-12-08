@@ -100,7 +100,7 @@ test("scanner recovery restores missing dependencies and refreshes an incomplete
                 }
             }
         };
-        const context = { chrome };
+        const context = { chrome, importScripts() {} };
         vm.runInNewContext(source("background/service-worker.js"), context);
         const recovered = await context.AsterickScannerDevTools.getActiveReport();
         assert.equal(recovered.schema, "asterick.page.v1");
