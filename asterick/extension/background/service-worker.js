@@ -124,16 +124,16 @@ async function ensureScannerScripts(tab) {
     const files = [];
     if (!state.modelReady) files.push("engine/page-model.js");
     if (!state.scannerReady) files.push("engine/page-scanner.js");
-    if (!ping?.success) files.push("content/content.js");
-
-    if (files.includes("content/content.js")) {
+    if (!ping?.success) {
+        const [declared] = chrome.runtime.getManifest().content_scripts;
+        files.push(...declared.js.filter(file => file.startsWith("content/")));
         try {
             await chrome.scripting.insertCSS({
                 target: { tabId: tab.id, frameIds: [0] },
-                files: ["content/content.css"]
+                files: declared.css
             });
         } catch (error) {
-            throw new Error(`Injection failed for content/content.css in tab ${tab.id}: ${error?.message || String(error)}`);
+            throw new Error(`Stylesheet injection failed in tab ${tab.id}: ${error?.message || String(error)}`);
         }
     }
     if (files.length) await injectExtensionFiles(tab, files);

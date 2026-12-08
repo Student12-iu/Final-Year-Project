@@ -1,0 +1,429 @@
+/* Native storefront layouts. Keep every rule behind the reversible Calm Focus switch. */
+html.asterick-amazon-glass {
+    --ax-ink: #302237;
+    --ax-muted: #644e68;
+    --ax-tint: #f1eaf3;
+    --ax-sheet: #fffdfb;
+    --ax-rule: #dbd0df;
+    --ax-pad: clamp(14px, 2.4vw, 34px);
+    --ax-shadow: 0 6px 22px #4623440c;
+    --ax-display: Georgia, "Times New Roman", serif;
+    --ax-sans: "Segoe UI", Arial, sans-serif;
+}
+
+/* Pay's dashboard has its own layout system and a separately hydrated wallet. */
+html.asterick-amazon-glass:has(.top-desktop .slot-desktop-card) {
+    & body, & #a-page {
+        background: #f5f1f5 !important;
+        color: var(--ax-ink) !important;
+    }
+    & .apay-sticker-desktop-root, & .top-desktop {
+        box-sizing: border-box !important;
+        width: min(1280px, calc(100% - 2 * var(--ax-pad))) !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        margin-inline: auto !important;
+        position: static !important;
+        font-family: var(--ax-sans);
+    }
+    & .apay-sticker-desktop-root {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        height: auto !important;
+        padding: 20px 0 16px !important;
+        border: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+    & #apay-sticker {
+        position: static !important;
+        height: auto !important;
+        width: 145px !important;
+        overflow: hidden;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        background: transparent !important;
+    }
+    & #apay-sticker img { display: block; width: auto !important; max-width: none !important; height: 52px !important; mix-blend-mode: multiply; }
+    & .dashboard-top-margin { height: 0 !important; margin: 0 !important; }
+    & .top-desktop {
+        display: flex !important;
+        flex-flow: row wrap !important;
+        align-items: stretch;
+        justify-content: space-between;
+        padding: 0 0 32px !important;
+        background: transparent !important;
+        margin-top: 0 !important;
+    }
+    & .top-desktop > div {
+        box-sizing: border-box;
+        float: none !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+    }
+    & #onep-instrument-widget {
+        position: static !important;
+        inset: auto !important;
+        height: auto !important;
+        background: transparent !important;
+    }
+    & .onep-instrument-top-level-desktop {
+        position: relative !important;
+        inset: auto !important;
+        float: none !important;
+        box-sizing: border-box;
+        width: 100% !important;
+        margin: 0 0 18px !important;
+        padding: clamp(18px, 3vw, 40px) !important;
+        border: 1px solid #53405f !important;
+        border-radius: 24px !important;
+        /* Concentric arcs distinguish the wallet from the service directory. */
+        background: repeating-radial-gradient(circle at 98% 170%, transparent 0 24px, #f5cde510 25px 26px, transparent 27px 39px),
+                    linear-gradient(106deg, #302036, #513355 68%, #805878) !important;
+        color: #fff8fc !important;
+    }
+    & #APayBalance {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+    }
+    & #APayBalance :is(.onep-instrument-balance-desktop, .onep-instrument-action-desktop) {
+        padding: 0 !important;
+        margin: 0 !important;
+        border: 0 !important;
+        background: transparent !important;
+        width: auto !important;
+    }
+    & .onep-instrument-balance-desktop .a-row { display: grid; gap: 5px; }
+    & :is(.onep-instrument-balance-desktop .a-row, .onep-instrument-action-row-desktop, .slot-body-margin-desktop-new)::before,
+    & :is(.onep-instrument-balance-desktop .a-row, .onep-instrument-action-row-desktop, .slot-body-margin-desktop-new)::after { content: none !important; }
+    & .onep-instrument-header-desktop, & .onep-instrument-action-text-desktop a span { white-space: nowrap; margin: 0 !important; padding: 0 !important; }
+    & .onep-instrument-balance-desktop .a-column { width: auto !important; margin: 0 !important; text-align: left !important; }
+    & .onep-instrument-header-desktop { color: #f2dce9 !important; font: 600 15px/1.3 var(--ax-sans) !important; }
+    & .onep-instrument-amount-desktop, & .onep-instrument-amount-desktop span {
+        color: white !important;
+        font: 500 clamp(34px, 4vw, 56px)/1.08 var(--ax-display) !important;
+        letter-spacing: -.04em;
+    }
+    & #APayBalance .onep-instrument-action-desktop { display: flex; flex-wrap: wrap; gap: 8px; }
+    & .onep-instrument-action-row-desktop {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: auto !important;
+        margin: 0 !important;
+        padding: 0 12px !important;
+        border: 1px solid #e2d5e6 !important;
+        border-radius: 12px;
+        background: #fcf5fa;
+    }
+    & .onep-instrument-action-row-desktop .a-column { width: auto !important; margin: 0 !important; }
+    & .onep-instrument-action-row-desktop a { display: inline-flex; align-items: center; min-height: 44px; color: #4d3152 !important; }
+    & .dashboard-icon-container-desktop-new {
+        box-sizing: border-box;
+        min-width: 0 !important;
+        width: 100% !important;
+        height: auto !important;
+        margin: 0 0 16px !important;
+        padding: clamp(16px, 2vw, 28px) !important;
+        border: 1px solid var(--ax-rule) !important;
+        border-radius: 20px !important;
+        background: var(--ax-sheet) !important;
+        box-shadow: var(--ax-shadow);
+    }
+    & .slot-body-margin-desktop-new {
+        display: grid !important;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+        gap: 9px;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        background: transparent !important;
+    }
+    & .regular-slot-header-desktop { grid-column: 1 / -1; margin: 0 0 8px !important; padding: 0 !important; }
+    & .slot-headertext-desktop {
+        color: var(--ax-ink) !important;
+        font: 500 clamp(23px, 2.2vw, 32px)/1.18 var(--ax-display) !important;
+        letter-spacing: -.035em;
+    }
+    & .slot-desktop-card {
+        box-sizing: border-box;
+        float: none !important;
+        width: auto !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    & .slot-desktop-card a.scroller-content {
+        box-sizing: border-box;
+        display: flex !important;
+        width: 100% !important;
+        height: 100% !important;
+        min-height: 64px;
+        align-items: center;
+        gap: 10px;
+        padding: 10px !important;
+        border: 1px solid #e6dfe9;
+        border-radius: 12px;
+        background: #f5eff7;
+        color: #372b3e !important;
+        text-decoration: none;
+    }
+    & [id^="apay-dashboard-center-"]:nth-of-type(3n) .slot-desktop-card a { background: #faf0e9; border-color: #e9dad1; }
+    & [id^="apay-dashboard-center-"]:nth-of-type(3n + 1) .slot-desktop-card a { background: #edf4f0; border-color: #d6e3da; }
+    & .slot-desktop-card .scroller-content:is(:hover, :focus-visible) { border-color: #81547e; box-shadow: 0 2px 8px #5436501a; }
+    & .scroller-content .a-section { margin: 0 !important; text-align: left !important; }
+    & .slot-desktop-card .icon-text-section { width: auto !important; height: auto !important; padding: 0 !important; }
+    & .slot-desktop-card img { width: 30px !important; height: 30px !important; object-fit: contain; }
+    & .slot-desktop-card .image-footer-text-desktop { color: inherit !important; font: 600 14px/1.3 var(--ax-sans) !important; }
+    & [data-asterick-filtered] { display: none !important; }
+}
+
+/* Account and support directories, individually addressable records, and task forms. */
+html.asterick-amazon-glass {
+    & :is(.ya-personalized, .ss-landing-container-wide, .help-content, #wishlist-page, .plp-content-container, #ordersContainer, #checkoutDisplayPage) {
+        box-sizing: border-box;
+        padding: var(--ax-pad) !important;
+        background: #f4eff4 !important;
+        color: var(--ax-ink) !important;
+        border-radius: 22px;
+    }
+    & :is(.ya-personalized h1, .ss-landing-container-wide h2, .help-content h1, #sc-active-cart h1, #ordersContainer h1, #checkoutDisplayPage h1, .ax-content-container h1, #apay-page-content #page-title) {
+        font-family: var(--ax-display) !important; font-size: clamp(27px, 3vw, 44px) !important;
+        font-weight: 500 !important; line-height: 1.14 !important; letter-spacing: -.035em;
+    }
+    & :is(.ya-personalized .ya-card-row, .ss-landing-container-wide .a-row:has(> .a-column .self-service-rich-card), #al-intro-benefits > .a-row) {
+        display: grid !important; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)) !important;
+        gap: 14px !important; margin: 12px 0 !important; padding: 0 !important;
+        &::before, &::after { content: none !important; }
+        & > :is(.ya-card-cell, .a-column) { box-sizing: border-box; width: auto !important; float: none !important; margin: 0 !important; padding: 0 !important; }
+    }
+    & :is(.ya-personalized .ya-card, .ya-card--rich, .ss-landing-container-wide .self-service-rich-card, #al-intro-benefits [id^="al-intro-benefit-"], #csg-support-topics, .help-content .csg-box, #sc-saved-cart, .order-card, #checkoutDisplayPage .a-box-group, #apay-page-content #widgetcontent > [id^=slot]:has(input, a[href], button), .slash-prime-faq-wrapper) {
+        box-sizing: border-box; border: 1px solid var(--ax-rule) !important; border-radius: 16px !important;
+        background: var(--ax-sheet) !important; color: var(--ax-ink) !important; box-shadow: var(--ax-shadow);
+    }
+    & :is(.ya-personalized .ya-card, .ya-card--rich, .self-service-rich-card) .a-box-inner { padding: clamp(14px, 1.5vw, 23px) !important; }
+    & .ya-personalized .ya-card :is(a, h2, h3, li), & :is(.ya-card--rich, .self-service-rich-card) :is(h2, h3) { color: var(--ax-ink) !important; }
+    & :is(.ya-card__whole-card-link, a:has(> .self-service-rich-card)):is(:hover, :focus-visible) .a-box { border-color: #8a638a !important; background: #f7eff8 !important; }
+    & #al-intro-benefits [id^="al-intro-benefit-"] > div, & .slash-prime-faq-wrapper .a-expander-container { padding: 14px; }
+    & .slash-prime-faq-wrapper { padding: var(--ax-pad) !important; }
+    & .slash-prime-faq-wrapper .a-expander-container { margin-block: 6px; border-radius: 12px; background: #f4eef5; }
+    & :is(#sc-active-cart, #sc-saved-cart, #sc-buy-box, #ordersContainer, #checkoutDisplayPage) {
+        padding: var(--ax-pad) !important; margin-block: 12px !important;
+        border: 1px solid var(--ax-rule) !important; border-radius: 20px !important; box-shadow: var(--ax-shadow);
+    }
+    & :is(.sc-list-item, #g-items .g-item-sortable, #checkoutDisplayPage [class*="shipment"] .a-box) {
+        margin-block: 10px; padding: clamp(12px, 1.5vw, 22px) !important; border-radius: 14px !important;
+        border: 1px solid var(--ax-rule) !important;
+    }
+    & #apay-page-content {
+        box-sizing: border-box; max-width: 1024px; margin: 20px auto !important; padding: var(--ax-pad) !important;
+        background: #f3edf4 !important; border: 1px solid var(--ax-rule); border-radius: 22px;
+    }
+    & #apay-page-content #page-title-container { padding: 12px 0 20px !important; }
+    & #apay-page-content #widgetcontent > [id^=slot]:has(input, a[href], button) { padding: 14px; margin-block: 12px; }
+    & #apay-page-content #widgetcontent > [id^=slot]:has(.tux-widget, payui-image-carousel, payui-help-and-faq) {
+        margin-block: 10px; border: 1px solid var(--ax-rule); border-radius: 16px; background: var(--ax-sheet);
+        & .tux-bg-page { background: transparent; }
+    }
+    & :is(.ax-content-container[role=main], #authportal-main-section .a-box:has(form)) {
+        box-sizing: border-box; background: var(--ax-sheet) !important; border: 1px solid var(--ax-rule) !important;
+        border-top: 5px solid #825e80 !important; box-shadow: 0 18px 54px #4326411a; border-radius: 20px !important;
+    }
+    & :is(#authportal-main-section, .ax-content-container, #checkoutDisplayPage, #apay-page-content) :is(input:not([type]), input[type=text], input[type=email], input[type=tel], input[type=password], textarea) {
+        min-height: 42px; border: 1px solid #a78fa7 !important; border-radius: 9px !important; background-color: white !important; color: var(--ax-ink) !important;
+    }
+}
+html.asterick-amazon-glass .asterick-pay-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--ax-muted); }
+html.asterick-amazon-glass .asterick-pay-search {
+    display: flex; align-items: center; gap: 12px; padding: 0 13px; border: 1px solid #bbaac0; border-radius: 24px; background: white;
+    &::before { content: ""; width: 13px; height: 13px; border: 2px solid #77557a; border-radius: 50%; box-shadow: 6px 6px 0 -5px #77557a; }
+    & input { box-sizing: border-box; width: min(220px, 57vw); min-height: 42px; font: 15px var(--ax-sans); border: 0; background: transparent; color: var(--ax-ink); box-shadow: none; }
+}
+@media (min-width: 900px) {
+    html.asterick-amazon-glass .top-desktop > [id^="apay-dashboard-center-"]:has(.slot-desktop-card):not(:has(.slot-desktop-card:nth-of-type(6))) {
+        width: calc(50% - 8px) !important;
+    }
+    html.asterick-amazon-glass .top-desktop > div:has(.slot-desktop-card):not(:has(.slot-desktop-card:nth-of-type(6))) .slot-body-margin-desktop-new {
+        grid-template-columns: repeat(2,minmax(0,1fr));
+    }
+}
+@media (max-width: 700px) {
+    html.asterick-amazon-glass:has(.top-desktop .slot-desktop-card) :is(body, #a-page, #main-body) { min-width: 0 !important; }
+    html.asterick-amazon-glass:has(.top-desktop) .slot-body-margin-desktop-new { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    /* Desktop Amazon also runs in narrow windows. Keep search and both native nav rows reachable. */
+    html.asterick-amazon-glass:has(#nav-belt) {
+        & :is(#navbar-main, #navbar, #nav-belt, #nav-main) { width: 100% !important; min-width: 0 !important; max-width: 100vw !important; }
+        & #nav-belt {
+            display: grid !important; grid-template-columns: minmax(0,1fr);
+            height: auto !important; padding: 4px 8px !important;
+        }
+        & #nav-belt > :is(.nav-left,.nav-right,.nav-fill) { width: 100% !important; min-width: 0 !important; height: auto !important; }
+        & #nav-belt > .nav-right, & #nav-main { overflow-x: auto; scrollbar-width: thin; }
+        & #nav-belt #nav-search { width: 100% !important; padding-inline: 0 !important; }
+        & #nav-main > .nav-fill, & #nav-xshop-container { overflow: visible !important; flex: none; }
+    }
+}
+
+/* Catalogs, ranked lists and shopping aisles use several independent Amazon renderers. */
+html.asterick-amazon-glass {
+    & :is(.octopus-page-style, #brixlayer-page-content, #zg, #slots-container, .alm-storefront-outside-desktop-zones, .sns-page-content) {
+        box-sizing: border-box;
+        padding: var(--ax-pad) !important;
+        background: #f4eff4 !important;
+        color: var(--ax-ink);
+    }
+    & .asterick-catalog-nav {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 16px; padding: 20px var(--ax-pad); background: #39283e; color: #fff8fe;
+        & strong { font: 500 clamp(25px, 3vw, 44px)/1.1 var(--ax-display); letter-spacing: -.035em; }
+        & select { max-width: 100%; width: 220px; min-height: 42px; padding: 4px 12px; border: 1px solid #876f89; border-radius: 12px; color: #fff; background: #4d3a52; font: 15px var(--ax-sans); }
+        & .asterick-category-links {
+            flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 145px),1fr)); gap: 8px;
+            &:empty { display: none; }
+            & a { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 8px 12px; color: #fff6fb !important; border: 1px solid #836b86; border-radius: 12px; background: #513d54; text-decoration: none; font: 600 14px/1.3 var(--ax-sans); }
+            & a:is(:hover,:focus-visible) { background: #644b66; border-color: #edcbdf; }
+            & img { width: 40px; height: 40px; border-radius: 9px; object-fit: contain; background: #faf2f7; }
+        }
+    }
+    & :is(.octopus-page-style, #brixlayer-page-content, #zg, #slots-container, .alm-storefront-outside-desktop-zones, .sns-page-content) {
+        & :is(.a-carousel-container, .sl-sobe-card-desktop, [class*="bxcGridContainer_"], [data-testid="discount-asin-grid"], bds-render-context-provider:has(h2)) {
+            box-sizing: border-box; display: block; margin-block: 12px !important; padding: clamp(12px, 1.6vw, 24px) !important;
+            border: 1px solid var(--ax-rule) !important; border-radius: 20px !important;
+            background: var(--ax-sheet) !important; color: var(--ax-ink); box-shadow: var(--ax-shadow);
+        }
+        & :is(.a-carousel-heading, .sl-sobe-carousel-header h2, [class*="bxcGridText"] h2, bds-render-context-provider h2) {
+            font-family: var(--ax-display) !important; font-size: clamp(21px, 2vw, 32px) !important;
+            line-height: 1.15 !important; color: var(--ax-ink) !important; scroll-margin-top: 75px;
+        }
+        & :is(.zg-carousel-general-faceout, .p13n-grid-col, .a-carousel-card:has(img) > .a-section, [class*="bxcGridContent_"]:has(a img), .sl-sobe-carousel-item, .octopus-pc-item) {
+            box-sizing: border-box; padding: 10px !important; border: 1px solid var(--ax-rule) !important;
+            background: #faf6fa !important; color: var(--ax-ink); border-radius: 14px !important;
+        }
+        & :is(.a-carousel-card, .sl-sobe-carousel-item, [class*="bxcGridContent_"]) img { border-radius: 9px; }
+    }
+    & :is(#zg-left-col, .octopus-page-style #s-refinements, [class*="DesktopRefinements-module__root"]) {
+        box-sizing: border-box; padding: 14px !important; border: 1px solid var(--ax-rule); border-radius: 16px; background: var(--ax-sheet) !important;
+    }
+    & #zg [class*="zgLandingPageBanner__"] {
+        padding: clamp(20px, 3vw, 40px) !important; height: auto !important; border-radius: 18px;
+        background: linear-gradient(110deg,#39283e,#71516d) !important; color: white !important;
+        & :is(#zg_banner_text, [class*="BannerSubTitle"]) { color: white !important; }
+    }
+    & [data-asterick-directory] {
+        display: grid !important; grid-template-columns: repeat(auto-fit,minmax(min(100%, 190px),1fr));
+        gap: 10px !important; padding: 0 !important; margin-block: 16px !important; list-style: none !important;
+        &::before, &::after { content: none !important; }
+        & > :is(li, a, [role=listitem], div) {
+            box-sizing: border-box; width: auto !important; margin: 0 !important; float: none !important;
+            padding: 12px !important; list-style: none; border: 1px solid var(--ax-rule) !important;
+            border-radius: 14px; background: var(--ax-sheet) !important; color: var(--ax-ink) !important;
+        }
+        & a { color: #59385a !important; }
+    }
+}
+
+html.asterick-amazon-glass .octopus-page-style:has(.asterick-department-filters) {
+    & .apb-browse-two-col-center-pad {
+        display: flex !important; flex-direction: column; gap: 12px;
+        padding-inline: 0 !important; margin-inline: 0 !important;
+        &::before, &::after { content: none !important; }
+        & > .a-column {
+            box-sizing: border-box; float: none !important; width: 100% !important; min-width: 0 !important;
+            margin-inline: 0 !important; padding-inline: 0 !important; border: 0 !important;
+        }
+        & > .apb-browse-left-nav { order: -1; }
+    }
+    & .asterick-department-filters {
+        display: inline-flex; align-items: center; gap: 14px; min-height: 42px; padding: 8px 16px;
+        font: 600 15px/1.3 var(--ax-sans); background: var(--ax-sheet); color: var(--ax-ink);
+        border: 1px solid #a58ca7; border-radius: 12px; cursor: pointer;
+        &::after { content: ""; width: 8px; height: 8px; transform: rotate(45deg); border: solid currentColor; border-width: 0 2px 2px 0; }
+        &[aria-expanded=true]::after { transform: rotate(225deg); }
+        &[aria-expanded=false] + #s-refinements { display: none !important; }
+        &[aria-expanded=true] + #s-refinements {
+            display: grid !important; margin-top: 10px; gap: 18px;
+            grid-template-columns: repeat(auto-fit,minmax(min(100%, 190px),1fr));
+        }
+    }
+}
+
+/* Department results are a separate renderer from Amazon's /s results page. */
+html.asterick-amazon-glass .octopus-page-style [class*="apbSearchResultsContainer"] {
+    display: grid !important; grid-template-columns: repeat(auto-fit,minmax(min(100%,360px),1fr)); gap: 14px;
+    & > [class*="apbSearchResultItem"] { width: auto !important; min-width: 0; margin: 0 !important; }
+    & .puis-card-container {
+        box-sizing: border-box; height: 100%; padding: 14px; border: 1px solid var(--ax-rule) !important;
+        border-radius: 16px; background: var(--ax-sheet); color: var(--ax-ink);
+    }
+    & .desktop-grid-content-view {
+        display: grid; grid-template-columns: minmax(90px, 2fr) minmax(0, 3fr); gap: 8px 14px;
+        align-content: start; align-items: start; margin: 0;
+        & > .puis-status-badge-container { grid-column: 1 / -1; height: auto; }
+        & > .s-product-image-container { grid-column: 1; margin: 0; padding: 6px; height: auto; border-radius: 10px; background: var(--ax-tint); }
+        & > .puis-padding-left-small { grid-column: 2; padding: 0; margin: 0; }
+    }
+}
+
+/* Flyouts and drawer transitions keep Amazon's original focus and dismissal handling. */
+html.asterick-amazon-glass {
+    & #hmenu-canvas, & #hmenu-content .hmenu { background: #f5f0f5 !important; color: var(--ax-ink) !important; }
+    & #hmenu-customer-profile { background: linear-gradient(110deg,#38253e,#704c69) !important; padding-block: 7px; }
+    & #hmenu-content section.category-section:has(> ul > li > a.hmenu-item) {
+        margin: 10px; padding: 12px; border: 1px solid var(--ax-rule); border-radius: 15px; background: var(--ax-sheet);
+        & > ul { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+        & a.hmenu-item { box-sizing: border-box; min-height: 40px; height: auto; padding: 8px 10px; border-radius: 9px; background-color: #f2ebf3; color: var(--ax-ink); }
+        & a.hmenu-item:is(:hover,:focus-visible) { background-color: #e7d9e9; }
+        & .hmenu-title { padding: 4px 2px 8px; font: 500 21px/1.2 var(--ax-display); }
+    }
+    & #nav-flyout-accountList {
+        border-radius: 18px; border: 1px solid var(--ax-rule); background: var(--ax-sheet); box-shadow: 0 14px 40px #28172e30;
+        & :is(#nav-al-wishlist, #nav-al-your-account) { padding: 15px; background: #f6eff5; border-radius: 12px; }
+        & .nav-title { font-family: var(--ax-display); font-size: 20px; color: var(--ax-ink); }
+        & .nav-link { padding-block: 4px; }
+    }
+    & #nav-flyout-searchAjax {
+        border: 1px solid var(--ax-rule); border-radius: 0 0 16px 16px; background: var(--ax-sheet); box-shadow: var(--ax-shadow);
+        & .s-suggestion { padding-block: 9px; color: var(--ax-ink); }
+    }
+    & #navFooter .navFooterBackToTop { background: #533c54; color: white; }
+    & .a-popover-wrapper:has(#GLOWFeature_AddressList) { padding: 6px; border: 1px solid var(--ax-rule); border-radius: 20px; background: #f2ebf3; }
+    & #GLOWFeature_AddressList {
+        padding: 12px; border-radius: 14px; background: var(--ax-sheet); color: var(--ax-ink);
+        & > .a-text-center { display: grid; grid-template-columns: 76px minmax(0,1fr); align-items: center; gap: 12px; text-align: left !important; }
+        & > .a-text-center > :first-child { grid-column: 1 / -1; margin: 0; }
+        & > .a-text-center > img { width: 76px; height: auto; border-radius: 10px; }
+        & > .a-text-center > .a-text-bold { margin: 0; font: 500 19px/1.2 var(--ax-display); }
+        & #GLUXZipUpdateInput { min-height: 40px; border-radius: 9px; }
+        & #GLUXZipUpdate .a-button-inner { min-height: 40px; display: grid; align-items: center; border-radius: 9px; background: #e8d6e7; }
+        & > .a-row { margin-top: 16px !important; }
+    }
+    & #navFooter .navFooterVerticalRow {
+        display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,185px),1fr)); gap: 14px; padding-inline: 16px;
+        & .navFooterColSpacerInner { display: none; }
+        & .navFooterLinkCol { width: auto; padding: 18px; border-radius: 14px; background: #3c2d40; }
+        & .navFooterColHead { font: 600 17px/1.3 var(--ax-sans); color: white; }
+        & a { color: #f4e8f4; }
+    }
+    & #nav-subnav a:has(img):first-of-type img { background-color: #f5eef4; border-radius: 5px; }
+}
+@media (min-width: 1050px) {
+    html.asterick-amazon-glass .octopus-page-style .a-column:has(> .apb-default-slot ~ .apb-default-slot) {
+        display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: 16px;
+        & > .apb-default-slot { min-width: 0; margin: 0 !important; }
+        & > :is(.apb-default-search-results, :has([data-testid="discount-asin-grid"], map, iframe, table), :last-child:nth-child(odd)) { grid-column: 1 / -1; }
+    }
+    html.asterick-amazon-glass #apay-page-content #widgetcontent:has(payui-image-carousel) {
+        display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; align-items: start;
+        & > [id^=slot] { min-width: 0; grid-column: 1; margin-block: 0 !important; }
+        & > [id^=slot]:empty { display: none; }
+        & > [id^=slot]:has(payui-image-carousel) { grid-column: 2; grid-row: 1 / span 2; }
+    }
+}

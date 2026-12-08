@@ -244,6 +244,8 @@ form { order:1; flex-basis:100%}
     function refresh() {
         syncTheme();
         refreshOffers();
+        window.AsterickAmazonLayout.refresh(enabled);
+        window.AsterickAmazonComponents.refresh(enabled);
         const report = window.__ASTERICK_PAGE_SCANNER__?.getLastReport();
         if (!enabled || !/^\/s(?:\/|$)/.test(location.pathname) || !report) { closeView(); return; }
         const products = report.components.filter(c => c.role === "product-card" && (c.amazon.displayTitle || c.amazon.title) &&
