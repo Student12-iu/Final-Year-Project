@@ -116,7 +116,7 @@ html.asterick-amazon-glass {
     --amz-line: #ffffff35;
     --amz-ink: #fff6fc;
     --amz-pink: #f3c9dd;
-    --amz-paper: #faf5f8;
+    --amz-paper: #e5d9e5;
     background: #151219 !important;
 }
 html.asterick-amazon-glass body {
@@ -324,6 +324,7 @@ html.asterick-amazon-home {
     --amz-card: linear-gradient(140deg, rgb(76 56 84 / 76%), rgb(46 31 49 / 68%));
 }
 html.asterick-amazon-product {
+    --amz-frost: linear-gradient(125deg, #e7dce7, #d5c5d8);
     --amz-canvas: radial-gradient(ellipse at 3% 9%, #b8a7d1, transparent 56%),
         radial-gradient(ellipse at 98% 33%, #deb4c8, transparent 52%),
         radial-gradient(ellipse at 37% 95%, #b6cedc, transparent 55%), #e8dfeb;
@@ -365,7 +366,7 @@ html.asterick-amazon-home :is(.gw-card-layout, #gwm-Deck-atf, #gwm-Deck-btf, [id
     :is([data-card-metrics-id], .gwm-Card):not(.a-cardui):not(:has(.a-cardui, [data-card-metrics-id])),
 html.asterick-amazon-home :is(.feed-carousel, .deals-shoveler, .octopus-pc-card),
 html.asterick-amazon-product :is(#imageBlock, #centerCol, #rightCol, .a-cardui, #detailBulletsWrapper_feature_div,
-    #productDetails_feature_div, #prodDetails, #productDescription_feature_div:has(> h2), #aplus,
+    #productDetails_feature_div, #prodDetails, #productDescription_feature_div:where(:has(> h2)), #aplus,
     #voyagerNorthstarATF, #feature-bullets, #productOverview_feature_div):not(:empty),
 html:is(.asterick-amazon-product, .asterick-amazon-home) :is(.p13n-sc-desktop-section, [id^="sims-"],
     #rhf, [id^="desktop-"], .a-cardui) .a-carousel-container {
@@ -420,6 +421,10 @@ html.asterick-amazon-product #voyagerNorthstarATF .voyager-ns-desktop-expander-w
 html.asterick-amazon-product #voyagerNorthstarATF .voyager-ns-desktop-expander {
     background: transparent !important;
 }
+html.asterick-amazon-product #voyagerNorthstarATF :is(.a-expander-header, .a-expander-prompt) {
+    background-color: #e7d8c5 !important;
+    color: #352b30 !important;
+}
 html.asterick-amazon-product :is(#dp, #dp-container) .a-cardui :is(a:not(.a-button-text), .a-color-secondary) {
     color: var(--amz-link) !important;
 }
@@ -463,7 +468,7 @@ html.asterick-amazon-product #detailBulletsWrapper_feature_div > .bucketDivider 
     html.asterick-amazon-product #productDescription_feature_div:has(> h2 + #productDescription)::before,
     html.asterick-amazon-product #productDescription_feature_div:has(> h2 + #productDescription)::after { content: none; }
 }
-html.asterick-amazon-product :is(#detailBulletsWrapper_feature_div, #productDescription_feature_div, #voyagerNorthstarATF)
+html.asterick-amazon-product :is(#detailBulletsWrapper_feature_div, #voyagerNorthstarATF)
     :is(h2, .product-facts-title) { color: var(--amz-reading) !important; }
 
 /* Style the slide, so both a direct link and a nested faceout get the same frame.
@@ -530,8 +535,48 @@ html.asterick-amazon-glass :is(.s-product-image-container, .s-image-square-aspec
     [class*="ProductImage-module__"]):has(img[data-asterick-cutout]) {
     background: transparent !important;
 }
-/* The gallery reveals the page colour. Pale surfaces under copy maintain
-   contrast for the native dark text, prices, links and purchase controls. */
+/* Use opaque reading surfaces so the colour behind text is predictable. */
 html.asterick-amazon-product :is(#centerCol, #rightCol):not(:empty) {
-    background: linear-gradient(130deg, rgb(255 255 255 / 74%), rgb(252 247 251 / 64%)) !important;
+    background: #dbcddd !important;
+    color: #302337 !important;
+    border-color: #b5a3b7 !important;
+}
+html.asterick-amazon-product #productTitle:not(input) {
+    display: block;
+    padding: clamp(14px, 1.5vw, 24px);
+    border-radius: 14px;
+    background: #40344e !important;
+    color: #fff5e8 !important;
+    font: 500 clamp(22px, 1.85vw, 32px)/1.24 Georgia, serif !important;
+}
+html.asterick-amazon-product :is(#feature-bullets, #voyagerNorthstarATF, #productOverview_feature_div,
+    #detailBulletsWrapper_feature_div, #prodDetails, #productDetails_feature_div):not(:empty) {
+    background: linear-gradient(115deg, #eadcc8, #e4d2be) !important;
+    color: #352b30 !important;
+    border-color: #bba895 !important;
+}
+html.asterick-amazon-product :is(#feature-bullets, #voyagerNorthstarATF, #productOverview_feature_div,
+    #detailBulletsWrapper_feature_div, #prodDetails, #productDetails_feature_div) :is(.a-color-base, .a-color-secondary) {
+    color: #483b42 !important;
+}
+html.asterick-amazon-product :is(#centerCol, #productOverview_feature_div, #prodDetails, #detailBulletsWrapper_feature_div)
+    a:is(.a-link-normal, .a-link-emphasis):not(.a-button-text) {
+    color: #563056 !important;
+}
+html.asterick-amazon-product :is(#productDescription_feature_div:has(#productDescription, > h2), #productDescription) {
+    background: linear-gradient(110deg, #193b40, #224b4d) !important;
+    color: #fff5e8 !important;
+    border-color: #386063 !important;
+}
+html.asterick-amazon-product #productDescription_feature_div > #productDescription {
+    background: transparent !important;
+}
+html.asterick-amazon-product #productDescription_feature_div h2,
+html.asterick-amazon-product #productDescription :is(p, span, li, h3, strong) {
+    color: #fff5e8 !important;
+}
+html.asterick-amazon-product #productDescription a,
+html.asterick-amazon-product #productDescription a span {
+    color: #bce9d7 !important;
+    text-decoration: underline;
 }

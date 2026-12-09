@@ -2,9 +2,9 @@
 html.asterick-amazon-glass {
     --ax-ink: #302237;
     --ax-muted: #644e68;
-    --ax-tint: #f1eaf3;
-    --ax-sheet: #fffdfb;
-    --ax-rule: #dbd0df;
+    --ax-tint: #d7c7dc;
+    --ax-sheet: #e4d7e6;
+    --ax-rule: #baabba;
     --ax-pad: clamp(14px, 2.4vw, 34px);
     --ax-shadow: 0 6px 22px #4623440c;
     --ax-display: Georgia, "Times New Roman", serif;
@@ -14,7 +14,7 @@ html.asterick-amazon-glass {
 /* Pay's dashboard has its own layout system and a separately hydrated wallet. */
 html.asterick-amazon-glass:has(.top-desktop .slot-desktop-card) {
     & body, & #a-page {
-        background: #f5f1f5 !important;
+        background: #ded5df !important;
         color: var(--ax-ink) !important;
     }
     & .apay-sticker-desktop-root, & .top-desktop {
@@ -127,16 +127,30 @@ html.asterick-amazon-glass:has(.top-desktop .slot-desktop-card) {
     & .onep-instrument-action-row-desktop .a-column { width: auto !important; margin: 0 !important; }
     & .onep-instrument-action-row-desktop a { display: inline-flex; align-items: center; min-height: 44px; color: #4d3152 !important; }
     & .dashboard-icon-container-desktop-new {
+        --pay-panel: #40344e;
+        --pay-tile: #544661;
+        --pay-accent: #ead0f5;
         box-sizing: border-box;
         min-width: 0 !important;
         width: 100% !important;
         height: auto !important;
         margin: 0 0 16px !important;
         padding: clamp(16px, 2vw, 28px) !important;
-        border: 1px solid var(--ax-rule) !important;
+        border: 1px solid var(--pay-panel) !important;
         border-radius: 20px !important;
-        background: var(--ax-sheet) !important;
+        background: var(--pay-panel) !important;
+        color: #fff8f1 !important;
         box-shadow: var(--ax-shadow);
+    }
+    & .dashboard-icon-container-desktop-new:has(#Flights, #BuyFastag) {
+        --pay-panel: #173e40;
+        --pay-tile: #285253;
+        --pay-accent: #bce9d7;
+    }
+    & .dashboard-icon-container-desktop-new:has(#Electricity, #CarInsurance) {
+        --pay-panel: #273850;
+        --pay-tile: #394c65;
+        --pay-accent: #c8ddff;
     }
     & .slot-body-margin-desktop-new {
         display: grid !important;
@@ -147,9 +161,15 @@ html.asterick-amazon-glass:has(.top-desktop .slot-desktop-card) {
         border: 0 !important;
         background: transparent !important;
     }
-    & .regular-slot-header-desktop { grid-column: 1 / -1; margin: 0 0 8px !important; padding: 0 !important; }
+    & .regular-slot-header-desktop {
+        display: flex; align-items: center; gap: 16px;
+        grid-column: 1 / -1; margin: 0 0 8px !important; padding: 0 !important;
+    }
+    & .regular-slot-header-desktop::after {
+        content: ""; flex: 1; height: 1px; background: var(--pay-accent); opacity: .4;
+    }
     & .slot-headertext-desktop {
-        color: var(--ax-ink) !important;
+        color: var(--pay-accent) !important;
         font: 500 clamp(23px, 2.2vw, 32px)/1.18 var(--ax-display) !important;
         letter-spacing: -.035em;
     }
@@ -160,6 +180,7 @@ html.asterick-amazon-glass:has(.top-desktop .slot-desktop-card) {
         height: auto !important;
         margin: 0 !important;
         padding: 0 !important;
+        background: transparent !important;
     }
     & .slot-desktop-card a.scroller-content {
         box-sizing: border-box;
@@ -170,18 +191,22 @@ html.asterick-amazon-glass:has(.top-desktop .slot-desktop-card) {
         align-items: center;
         gap: 10px;
         padding: 10px !important;
-        border: 1px solid #e6dfe9;
+        border: 1px solid color-mix(in srgb, var(--pay-tile) 68%, var(--pay-accent));
         border-radius: 12px;
-        background: #f5eff7;
-        color: #372b3e !important;
+        background: var(--pay-tile) !important;
+        color: #fff8f1 !important;
         text-decoration: none;
     }
-    & [id^="apay-dashboard-center-"]:nth-of-type(3n) .slot-desktop-card a { background: #faf0e9; border-color: #e9dad1; }
-    & [id^="apay-dashboard-center-"]:nth-of-type(3n + 1) .slot-desktop-card a { background: #edf4f0; border-color: #d6e3da; }
-    & .slot-desktop-card .scroller-content:is(:hover, :focus-visible) { border-color: #81547e; box-shadow: 0 2px 8px #5436501a; }
+    & .slot-desktop-card a.scroller-content:is(:hover, :focus-visible) {
+        background: var(--pay-panel) !important; border-color: var(--pay-accent);
+    }
+    & .slot-desktop-card a.scroller-content:focus-visible { outline: 3px solid var(--pay-accent) !important; outline-offset: 2px; }
     & .scroller-content .a-section { margin: 0 !important; text-align: left !important; }
     & .slot-desktop-card .icon-text-section { width: auto !important; height: auto !important; padding: 0 !important; }
-    & .slot-desktop-card img { width: 30px !important; height: 30px !important; object-fit: contain; }
+    & .slot-desktop-card img {
+        display: block; box-sizing: border-box; width: 38px !important; height: 38px !important;
+        padding: 5px; border-radius: 10px; background: #f4ebdf; object-fit: contain;
+    }
     & .slot-desktop-card .image-footer-text-desktop { color: inherit !important; font: 600 14px/1.3 var(--ax-sans) !important; }
     & [data-asterick-filtered] { display: none !important; }
 }

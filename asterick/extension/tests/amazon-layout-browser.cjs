@@ -6,7 +6,7 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 
 function service(label, href) {
-    return `<div class="slot-desktop-card"><span class="a-declarative"><a class="scroller-content" href="${href}">
+    return `<div id="${label.replaceAll(" ", "")}" class="slot-desktop-card"><span class="a-declarative"><a class="scroller-content" href="${href}">
         <span class="image-footer-text-desktop">${label}</span></a></span></div>`;
 }
 
@@ -52,6 +52,10 @@ test("Calm Focus reflows Pay services, filters late arrivals, and restores Amazo
     await toggle(true);
     const find = page.getByRole("searchbox", {name:"Find a payment service"});
     await find.waitFor();
+    const fills = await page.locator(".dashboard-icon-container-desktop-new").evaluateAll(panels =>
+        panels.map(panel => getComputedStyle(panel).backgroundColor));
+    assert.equal(new Set(fills).size, 3, "Travel, Recharges and Bill Payments have distinct surfaces");
+    assert.equal(await tickets.locator("span").evaluate(el => getComputedStyle(el).color), "rgb(255, 248, 241)");
     for (const width of [1280, 768, 390]) {
         await page.setViewportSize({width,height:900});
         const panels = await page.locator(".dashboard-icon-container-desktop-new").evaluateAll(nodes => nodes.map(panel => {

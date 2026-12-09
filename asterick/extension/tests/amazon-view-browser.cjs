@@ -111,6 +111,9 @@ test("Amazon glass view follows native controls, updates and restores", async t 
     await page.waitForURL("**/dp/B012345678");
     assert.equal(await dialog.count(), 0);
     await theme.locator("#productTitle").waitFor();
+    assert.equal(await page.locator("#centerCol").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(219, 205, 221)");
+    assert.equal(await page.locator("#productDescription_feature_div p").evaluate(el => getComputedStyle(el).color), "rgb(255, 245, 232)");
+    assert.equal(await page.locator("#productDescription_feature_div h2").evaluate(el => getComputedStyle(el).color), "rgb(255, 245, 232)");
     const hero = page.locator("#landingImage[data-asterick-cutout]");
     await hero.waitFor();
     assert.equal(await hero.getAttribute("src"), photoUrl);
