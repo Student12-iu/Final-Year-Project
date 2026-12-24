@@ -11,6 +11,7 @@ const colorTreatment = $("colorTreatment");
 const statusElement = $("status");
 const restoreButton = $("restoreButton");
 let amazonStorefront = false;
+let site = "", view = "";
 let remapEnabledState = false;
 let visualUpdateTimer = null;
 
@@ -91,6 +92,13 @@ async function sendPage(message) {
 }
 
 function updateFocusCopy(enabled) {
+    if (site) {
+        const page = view === "wiki" ? "article" : view.split("-").pop();
+        focusSubtext.textContent = enabled
+            ? (view ? site + " · " + (page === "list" ? "train results" : page) : "Original layout kept on this page")
+            : "Off · " + site;
+        return;
+    }
     if (amazonStorefront) {
         focusSubtext.textContent = enabled ? "On · Amazon shopping theme" : "Off · turn on the Amazon shopping theme";
         return;
@@ -183,9 +191,10 @@ async function applyFocus(enabled) {
             treatment: colorTreatment.value
         });
         if (response && response.success === false) throw new Error(response.error || "Focus Mode update failed.");
+        view = response.view || "";
         focusToggle.checked = enabled;
         updateFocusCopy(enabled);
-        setStatus(enabled ? "Calm Focus is on." : "Calm Focus is off; original supported styles restored.", "success");
+        setStatus(enabled ? (site ? focusSubtext.textContent : "Calm Focus is on.") : "Calm Focus is off; original supported styles restored.", "success");
     } catch (error) {
         focusToggle.checked = !enabled;
         setStatus(friendlyError(error), "error");
@@ -241,7 +250,9 @@ async function syncSettings() {
         const response = await sendPage({ type: "ASTERICK_GET_FOCUS_STATE" });
         if (response?.success) {
             amazonStorefront = Boolean(response.amazonStorefront);
-            $("genericFocusOptions").hidden = amazonStorefront;
+            site = response.site || "";
+            view = response.view || "";
+            $("genericFocusOptions").hidden = amazonStorefront || Boolean(site);
             focusToggle.checked = response.enabled;
             focusStrength.value = response.strength || focusStrength.value;
             colorTreatment.value = response.treatment || colorTreatment.value;

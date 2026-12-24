@@ -25,7 +25,18 @@
     const MAX_ARTICLE_CANDIDATES = 80;
     const ARTICLE_BODY_SELECTOR = "article, [role='article'], [itemprop='articleBody'], [data-articlebody='1'], [class*='article-body' i], [class*='story-body' i], [class*='news-body' i], [class*='article-content' i], [class*='story-content' i], [class*='innerbody' i]";
     const DOCUMENT_LINK_SELECTOR = "a[href$='.pdf' i], a[href*='.pdf?' i], a[href*='.pdf#' i], a[href*='/Forms/AllItems.aspx' i]";
-    const IGNORE_SELECTOR = "#asterick-host, #asterick-host *, [data-asterick-owned], script, style, noscript, template, svg, path";
+    // Exclude drafts even when collecting an ancestor, a label or a table cell.
+    const PRIVATE_TEXT = "textarea, select, option, output, [contenteditable], [role=textbox], [role=listbox], [role=option], [data-asterick-owned], #movie_player, ytd-player, ytd-video-preview";
+    const sensitivePath = /(?:^|[./?&#=_-])(?:accounts?|myaccount|login|logon|sign[-_]?in|auth|oauth|passengers?|booking|reservation|payment|pay|checkout|orders?|profile|password|reset|captcha|otp|token|session|secret|confirmation|verify)(?:[./?&#=_-]|$)/i;
+    const rail = /(^|\.)irctc\.co\.in$/.test(location.hostname);
+    function suspended() {
+        if (rail || sensitivePath.test(location.hostname)) return true;
+        try {
+            if (sensitivePath.test(decodeURIComponent(location.pathname + location.search + location.hash))) return true;
+        } catch { return true; }
+        return !!document.querySelector('input[type=password], input[autocomplete="one-time-code"], input[autocomplete^="cc-"], input[name*="otp" i], iframe[src*="captcha" i]');
+    }
+    const IGNORE_SELECTOR = PRIVATE_TEXT + ", #asterick-host, script, style, noscript, template, svg, path";
 
     const CARD_SELECTOR = "[data-component-type='s-search-result'], [data-asin]:not([data-asin=''])";
     const AMAZON_PAGE_CANDIDATE_SELECTORS = [
@@ -99,20 +110,30 @@
     }
 
     function textOf(element, limit = MAX_TEXT) {
-        return clean(element.innerText || element.textContent || "", limit);
+        if (!element || isIgnored(element) || element.matches("input")) return "";
+        if (!element.querySelector(PRIVATE_TEXT)) return clean(element.innerText || "", limit);
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        let result = "";
+        while (result.length < limit && walker.nextNode()) {
+            const node = walker.currentNode;
+            if (!isIgnored(node.parentElement) && !node.parentElement.closest('[hidden], [aria-hidden=true]')) {
+                result += node.nodeValue.slice(0, limit) + " ";
+            }
+        }
+        return clean(result, limit);
     }
 
     function accessibleName(element, fallbackText = "") {
         const labelledBy = clean(element.getAttribute("aria-labelledby"), 180)
             .split(" ").filter(Boolean)
-            .map(id => document.getElementById(id)?.innerText || "")
+            .map(id => textOf(document.getElementById(id), 180))
             .join(" ");
         return clean([
             element.getAttribute("aria-label"),
             labelledBy,
             element.getAttribute("title"),
             element.getAttribute("alt"),
-            element.matches("input,button,select,textarea") ? element.value : "",
+            Array.from(element.labels || [], label => textOf(label, 180)).join(" "),
             fallbackText
         ].filter(Boolean).join(" "), 180);
     }
@@ -173,13 +194,16 @@
 
     function safeHref(value) {
         try {
+            if (!value) return "";
             const url = new URL(value, location.href);
+            if (!/^https?:$/.test(url.protocol) || url.username || url.password ||
+                sensitivePath.test(decodeURIComponent(url.pathname)) || /[a-z0-9_-]{48,}/i.test(url.pathname)) return "";
             return `${url.origin}${url.pathname}`.slice(0, 260);
         } catch (_) { return ""; }
     }
 
     function isAmazon() {
-        return /(^|\.)amazon\./i.test(location.hostname);
+        return /^(www\.)?amazon\.(in|com)$/i.test(location.hostname);
     }
 
     function isCardLike(element) {
@@ -586,7 +610,7 @@
                 asin: cardIdentity.asin,
                 nestedAsins,
                 title: titleResolution.title,
-                displayTitle: clean(linkedHeading?.textContent, 300) || titleResolution.title,
+                displayTitle: textOf(linkedHeading, 300) || titleResolution.title,
                 titleStatus: titleResolution.titleStatus,
                 titleConfidence: titleResolution.titleConfidence,
                 titleEvidence: titleResolution.titleEvidence,
@@ -628,7 +652,7 @@
     }
 
     function articleBodyLength(element) {
-        return clean(element.innerText || element.textContent || "", 2400).length;
+        return textOf(element, 2400).length;
     }
 
     function excludedArticleSubtree(element) {
@@ -662,7 +686,7 @@
                 paragraph += node.nodeValue.slice(0, Math.max(0, 4800 - paragraph.length));
                 return;
             }
-            if (!(node instanceof Element) || excludedArticleSubtree(node)) return;
+            if (!(node instanceof Element) || isIgnored(node) || excludedArticleSubtree(node)) return;
             if (node.matches("br, .id-r-component.br")) { flush(); return; }
             if (node.matches("script, style, template, nav, aside, footer, figure, button, [hidden], [aria-hidden='true'], [data-ad], [id^='div-gpt-ad'], .vdo_embedd, .leadmedia, .js_tbl_readmore_btn")) return;
             if (node.matches(".cdatainfo") && /^(?:you can also check|also read)\s*:/i.test(textOf(node))) return;
@@ -682,7 +706,7 @@
         const nodes = safeQuery(body, "p, [itemprop='articleBody'] p, [class*='para' i], [class*='paragraph' i]");
         for (const node of nodes.slice(0, MAX_ARTICLE_PARAGRAPHS * 3)) {
             if (excludedArticlePath(node, body)) continue;
-            const text = clean(node.innerText || node.textContent || "", 2400);
+            const text = textOf(node, 2400);
             if (text.length >= 45 && !paragraphs.includes(text)) paragraphs.push(text);
             if (paragraphs.length >= MAX_ARTICLE_PARAGRAPHS) break;
         }
@@ -691,12 +715,12 @@
         if (paragraphs.join("\n\n").length < 120) {
             for (const node of Array.from(body.children).slice(0, MAX_ARTICLE_PARAGRAPHS)) {
                 if (excludedArticlePath(node, body) || node.matches("h1, h2, h3, nav, aside, footer, figure")) continue;
-                const text = clean(node.innerText || node.textContent || "", 2400);
+                const text = textOf(node, 2400);
                 if (text.length >= 90 && !paragraphs.includes(text)) paragraphs.push(text);
             }
         }
         if (paragraphs.join("\n\n").length < 120) {
-            const text = String(body.innerText || body.textContent || "");
+            const text = textOf(body, MAX_ARTICLE_TEXT);
             for (const line of text.split(/\n+/).map(value => clean(value, 2400)).filter(value => value.length >= 90).slice(0, MAX_ARTICLE_PARAGRAPHS)) {
                 if (!excludedArticlePath(body, body) && !paragraphs.includes(line)) paragraphs.push(line);
             }
@@ -733,9 +757,9 @@
             if (seen.has(body) || articles.length >= MAX_ARTICLES) continue;
             seen.add(body);
             const headlineNode = safeQuery(shell, "h1, [itemprop='headline'], [class*='headline' i], [class*='article-title' i], [class*='story-title' i]")
-                .find(node => clean(node.innerText || node.textContent || "", 300));
+                .find(node => textOf(node, 300));
             if (!headlineNode) continue;
-            const headline = clean(headlineNode.innerText || headlineNode.textContent || "", 300);
+            const headline = textOf(headlineNode, 300);
             if (articles.some(article => article.headline.toLowerCase() === headline.toLowerCase() ||
                 (article.articleText.length > 240 && article.articleText.startsWith(articleText.slice(0, 240))))) continue;
             const headlineRecord = pageRecord(headlineNode) || {
@@ -771,13 +795,13 @@
                     src: safeHref(image.currentSrc || image.src || ""),
                     width: image.naturalWidth || 0,
                     height: image.naturalHeight || 0,
-                    caption: clean(caption?.innerText || caption?.textContent || "", 500),
+                    caption: textOf(caption, 500),
                     evidence: ["image element in article-body candidate", image.hasAttribute("alt") ? "alt attribute present" : "no alt text"]
                 };
             });
             const captions = images.map(image => image.caption).filter(Boolean);
-            const author = clean(shell.querySelector("[rel='author'], [itemprop='author'], [class*='author' i]")?.innerText || "", 240) || null;
-            const publishedAt = clean(shell.querySelector("time[datetime], [itemprop='datePublished'], [property='article:published_time']")?.getAttribute("datetime") || shell.querySelector("time, [itemprop='datePublished']")?.textContent || "", 100) || null;
+            const author = textOf(shell.querySelector("[rel='author'], [itemprop='author'], [class*='author' i]"), 240) || null;
+            const publishedAt = clean(shell.querySelector("time[datetime], [itemprop='datePublished'], [property='article:published_time']")?.getAttribute("datetime") || textOf(shell.querySelector("time, [itemprop='datePublished']"), 100) || "", 100) || null;
             const articleId = `article-${elementId(body)}`;
             const article = model.createArticleRecord({
                 articleId, headline, headlineComponentId: headlineRecord.componentId, articleText,
@@ -894,7 +918,7 @@
             // Keep its shared label separate from the visible anchor text.
             const cell = element.closest("td, th");
             const firstLink = cell?.querySelector("a[href]");
-            if (firstLink) {
+            if (firstLink && !cell.querySelector(PRIVATE_TEXT)) {
                 const prefix = document.createRange();
                 prefix.selectNodeContents(cell);
                 prefix.setEndBefore(firstLink);
@@ -913,8 +937,8 @@
         }
         if (detection.role === "article-content" || detection.role === "news-card") {
             record.articleMetadata = {
-                headline: clean(element.querySelector("h1, h2, h3, [itemprop='headline'], [class*='headline' i], [class*='article-title' i], [class*='story-title' i]")?.innerText || "", 220),
-                text: clean(element.innerText || element.textContent || "", 1200),
+                headline: textOf(element.querySelector("h1, h2, h3, [itemprop='headline'], [class*='headline' i], [class*='article-title' i], [class*='story-title' i]"), 220),
+                text: textOf(element, 1200),
                 linkCount: element.querySelectorAll("a[href]").length,
                 imageCount: element.querySelectorAll("img").length
             };
@@ -976,7 +1000,9 @@
 
     function scan(options = {}) {
         const started = performance.now();
-        const root = options.root || document;
+        // Keep the report schema without reading the sensitive page.
+        const blocked = suspended();
+        const root = blocked ? document.createDocumentFragment() : options.root || document;
         const cardResult = getProductCards(root);
         const cards = cardResult.cards;
         const cardRecords = cards.map(productCardRecord);
@@ -1057,6 +1083,7 @@
             pageRepresentation
         };
         window.__ASTERICK_PAGE_SCANNER__.lastReport = report;
+        if (blocked) return report;
         if (options.logSummary) logInitialSummary(report);
         window.dispatchEvent(new CustomEvent("asterick:page-scan-complete", { detail: report }));
         return report;
@@ -1068,7 +1095,8 @@
     }
 
     function mutationMayAffectReport(mutation) {
-        if (isAsterickGenerated(mutation.target)) return false;
+        const target = mutation.target.nodeType === Node.ELEMENT_NODE ? mutation.target : mutation.target.parentElement;
+        if (!target || isIgnored(target) || isAsterickGenerated(target)) return false;
         if (mutation.type === "attributes") {
             const target = mutation.target;
             const inCard = target.matches(CARD_SELECTOR) || target.closest(CARD_SELECTOR);
@@ -1159,6 +1187,7 @@
         }
         try {
             observer?.disconnect();
+            if (rail) return;
             observer = new MutationObserver(mutations => {
                 const relevant = mutations.filter(mutationMayAffectReport);
                 if (relevant.length) scheduleObservedScan(relevant);
@@ -1181,14 +1210,17 @@
         }
     }
 
+    let cachedReport = null;
     window.__ASTERICK_PAGE_SCANNER__ = {
         version: VERSION,
+        suspended,
         scan,
         inspect: inspectLatestReport,
         ready: scannerInitialization,
         getLastReport: () => window.__ASTERICK_PAGE_SCANNER__.lastReport || null,
         stop: () => { clearTimeout(scanTimer); clearTimeout(scanMaxTimer); pendingMutationRoots.clear(); observer?.disconnect(); observer = null; },
-        lastReport: null
+        get lastReport() { return suspended() ? null : cachedReport; },
+        set lastReport(report) { cachedReport = report; }
     };
 
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -1199,7 +1231,7 @@
                 if (message.type === "ASTERICK_RUN_PAGE_SCAN") {
                     sendResponse({ success: true, report: scan({ reason: "extension-request" }) });
                 } else {
-                    sendResponse({ success: true, report: window.__ASTERICK_PAGE_SCANNER__.getLastReport() });
+                    sendResponse({ success: true, report: window.__ASTERICK_PAGE_SCANNER__.getLastReport() || scan() });
                 }
             } catch (error) {
                 sendResponse({ success: false, error: error?.message || String(error) });

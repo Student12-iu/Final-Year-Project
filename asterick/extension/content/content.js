@@ -33,9 +33,15 @@
     ].join(",");
 
     const amazonView = window.AsterickAmazonView;
+    const sites = window.AsterickSites;
+    function siteStatus() {
+        if (!sites.type) return "Original layout kept on this page";
+        const page = sites.type === "wiki" ? "article" : sites.type.split("-").pop();
+        return sites.site + " · " + (page === "list" ? "train results" : page);
+    }
     let focusActive = false;
-    // Amazon uses a document theme. Only the generic treatment needs surface classification.
-    const usesSurfaceScan = () => focusActive && !amazonView;
+    // Reserved hosts fail closed on unknown routes, including private screens.
+    const usesSurfaceScan = () => focusActive && !amazonView && !sites;
     let focusStrength = "balanced";
     let focusTreatment = "pastel";
     let scanTimer = null;
@@ -83,10 +89,11 @@
     }
 
     function isAsterickNode(element) {
-        return !element || element.closest?.("#asterick-host");
+        return !element || element.closest?.("#asterick-host,[data-asterick-owned],#movie_player,ytd-player,[contenteditable]");
     }
 
     function getTextSample(element) {
+        if (element.closest("input,textarea,select,[contenteditable]") || element.querySelector("textarea,select,[contenteditable]")) return "";
         const direct = [];
         for (const node of element.childNodes) {
             if (node.nodeType === Node.TEXT_NODE && normalizeText(node.nodeValue)) {
@@ -250,7 +257,7 @@
         ].join(" ")).slice(0, 200);
 
         let text = getTextSample(element);
-        if (measured.isLarge && element.children.length <= 35) {
+        if (text && measured.isLarge && element.children.length <= 35) {
             text = normalizeText((element.innerText || text).slice(0, 550));
         }
 
@@ -335,11 +342,12 @@
 
             for (let start = 0; start < elements.length; start += SCAN_CHUNK_SIZE) {
                 if (!usesSurfaceScan() && !hasDynamicVisualSettings()) break;
+                const classify = usesSurfaceScan() && !window.__ASTERICK_PAGE_SCANNER__?.suspended();
                 const end = Math.min(start + SCAN_CHUNK_SIZE, elements.length);
                 for (let index = start; index < end; index++) {
                     try {
                         const element = elements[index];
-                        if (usesSurfaceScan() && element.matches(SEMANTIC_SURFACE_SELECTOR)) classifyAndStyle(element);
+                        if (classify && element.matches(SEMANTIC_SURFACE_SELECTOR)) classifyAndStyle(element);
                         if (Number(visualSettings.shadowReduction) > 0) applyShadowReduction(element);
                         if (visualSettings.remapEnabled) applyColourReplacement(element);
                         if (Number(visualSettings.sharpness) > 0) applySharpness(element);
@@ -449,13 +457,17 @@
 
         document.documentElement.classList.toggle("asterick-calm-mode", usesSurfaceScan());
         amazonView?.setEnabled(focusActive, () => setFocusMode(false));
+        sites?.setEnabled(focusActive, () => {
+            if (statusNode && statusNode.textContent !== siteStatus()) statusNode.textContent = siteStatus();
+        });
 
         if (shadow) {
             if (toggleInput) toggleInput.checked = focusActive;
             if (strengthInput) strengthInput.value = focusStrength;
             shadow.getElementById("af-treatment").value = focusTreatment;
             if (statusNode) statusNode.textContent = focusActive
-                ? (amazonView ? "Amazon Calm Focus is on." : "Calm Focus is starting…")
+                ? sites ? siteStatus()
+                    : (amazonView ? "Amazon Calm Focus is on." : "Calm Focus is starting…")
                 : "Calm Focus is off. The original page styling is restored.";
         }
 
@@ -879,10 +891,15 @@
         const style = document.createElement("style");
         style.textContent = `
             :host { all: initial; }
+            .wrapper { pointer-events: none; }
+            .fab, .panel { pointer-events: auto; }
+            @media (prefers-reduced-transparency: reduce) {
+                .wrapper :is(.panel,.fab) { background: #fcf9fd; backdrop-filter: none; }
+            }
             * { box-sizing: border-box; }
             .wrapper { position: fixed; z-index: 2147483647; right: 24px; bottom: 24px; font-family: Inter,system-ui,-apple-system,"Segoe UI",sans-serif; color:#253247; }
             .fab { width:48px;height:48px;border:1px solid rgba(255,255,255,.92);border-radius:50%;background:linear-gradient(145deg,rgba(255,255,255,.88),rgba(221,234,250,.62));color:#26374d;font:800 30px/46px system-ui,sans-serif;text-align:center;cursor:grab;box-shadow:0 9px 28px rgba(35,55,85,.16),inset 0 1px 0 rgba(255,255,255,.95);backdrop-filter:blur(20px) saturate(145%);-webkit-backdrop-filter:blur(20px) saturate(145%); }
-            .panel { display:none;position:absolute;right:0;bottom:60px;width:310px;max-height:75vh;overflow:auto;padding:16px;border:1px solid rgba(255,255,255,.9);border-radius:20px;background:linear-gradient(145deg,rgba(255,255,255,.84),rgba(241,247,255,.68));color:#253247;box-shadow:0 18px 44px rgba(35,55,85,.16),inset 0 1px 0 rgba(255,255,255,.9);backdrop-filter:blur(24px) saturate(145%);-webkit-backdrop-filter:blur(24px) saturate(145%);font:13px/1.45 system-ui,sans-serif; }
+            .panel { display:none;position:absolute;right:0;bottom:60px;width:min(310px,calc(100vw - 40px));max-height:65vh;overflow:auto;padding:16px;border:1px solid rgba(255,255,255,.9);border-radius:20px;background:linear-gradient(145deg,rgba(255,255,255,.84),rgba(241,247,255,.68));color:#253247;box-shadow:0 18px 44px rgba(35,55,85,.16),inset 0 1px 0 rgba(255,255,255,.9);backdrop-filter:blur(24px) saturate(145%);-webkit-backdrop-filter:blur(24px) saturate(145%);font:13px/1.45 system-ui,sans-serif; }
             .panel.open { display:block; }
             .title { font-size:18px;font-weight:800;margin-bottom:3px;letter-spacing:-.3px; }
             .sub { color:#63748d;font-size:11px;margin-bottom:14px; }
@@ -904,12 +921,14 @@
         fab.className = "fab";
         fab.textContent = "*";
         fab.title = "Open Asterick";
+        fab.setAttribute("aria-label", "Asterick settings");
+        fab.setAttribute("aria-expanded", "false");
         const panel = document.createElement("section");
         panel.className = "panel";
         panel.innerHTML = `
             <div class="title">Asterick</div>
             <div class="sub">Accessibility · calmer colours, fonts and spacing</div>
-            <div class="row"><div><div class="label">Calm Focus</div><div class="small">${amazonView ? "Apply the plum shopping theme across Amazon." : "Turn bright panels into soft, translucent glass surfaces."}</div></div><input class="toggle" id="af-toggle" type="checkbox"></div>
+            <div class="row"><div><label class="label" for="af-toggle">Calm Focus</label><div class="small">${sites ? "Adapt supported " + sites.site + " pages." : amazonView ? "Apply the plum shopping theme across Amazon." : "Turn bright panels into soft, translucent glass surfaces."}</div></div><input class="toggle" id="af-toggle" type="checkbox"></div>
             <div class="row"><label class="label" for="af-strength">Intensity</label><select class="select" id="af-strength"><option value="gentle">Gentle</option><option value="balanced" selected>Balanced</option><option value="strong">Strong</option></select></div>
             <div class="row"><label class="label" for="af-treatment">Colour style</label><select class="select" id="af-treatment"><option value="pastel" selected>Glass pastels (preserve hue)</option><option value="muted">Cool frosted glass</option></select></div>
             <div class="divider"></div>
@@ -922,9 +941,9 @@
             <div class="row"><label class="label" for="af-contrast-level">Contrast</label><div><input class="slider" id="af-contrast-level" type="range" min="80" max="160" step="5" value="100"><span id="af-contrast-level-value">100%</span></div></div>
             <div class="row"><label class="label" for="af-saturation">Saturation</label><div><input class="slider" id="af-saturation" type="range" min="40" max="160" step="5" value="100"><span id="af-saturation-value">100%</span></div></div>
             <div class="small">For custom colour replacement, highlight cues, image sharpness and shadows, open the Asterick toolbar popup.</div>
-            <div class="status" id="af-status">Calm Focus is off.</div>
+            <div class="status" id="af-status" role="status">Calm Focus is off.</div>
         `;
-        if (amazonView) {
+        if (amazonView || sites) {
             for (const id of ["af-strength", "af-treatment"]) {
                 panel.querySelector("#" + id).closest(".row").style.display = "none";
             }
@@ -937,9 +956,56 @@
         strengthInput = shadow.getElementById("af-strength");
         statusNode = shadow.getElementById("af-status");
 
+        // Move only the launcher, never the focused control, calendar or player.
+        // Keep the user's dragged position as the preferred resting place.
+        if (sites) {
+            let pending = false;
+            function avoidOverlap() {
+                pending = false;
+                if (dragStarted || panel.classList.contains("open") || document.activeElement === host) return;
+                const rect = wrapper.getBoundingClientRect();
+                const focus = document.activeElement;
+                const box = focus && focus !== document.body ? focus.getBoundingClientRect() : null;
+                const positions = [[rect.left,rect.top],[8,innerHeight-56],[innerWidth-56,8],[8,8]];
+                const spot = positions.find(([x,y]) => x >= 0 && x+48 <= innerWidth && y >= 0 && y+48 <= innerHeight &&
+                    !(box && box.left < x+52 && box.right > x-4 && box.top < y+52 && box.bottom > y-4) &&
+                    !document.elementsFromPoint(x+24,y+24).some(el => el.closest(
+                        "video,#movie_player,ytd-player,[role=listbox],[role=dialog],:popover-open,button,input,select,textarea"
+                    )));
+                const offset = spot ? (spot[0]-rect.left) + "px " + (spot[1]-rect.top) + "px" : "";
+                if (fab.style.translate !== offset) fab.style.translate = offset;
+            }
+            function schedulePosition() {
+                if (pending) return;
+                pending = true;
+                requestAnimationFrame(avoidOverlap);
+            }
+            for (const name of ["focusin","resize","scroll","fullscreenchange","toggle","click"]) {
+                window.addEventListener(name, schedulePosition, {capture:true, passive:true});
+            }
+            schedulePosition();
+        }
+
         fab.addEventListener("click", () => {
             if (pointerMoved) { pointerMoved = false; return; }
-            panel.classList.toggle("open");
+            const open = panel.classList.toggle("open");
+            fab.setAttribute("aria-expanded", String(open));
+            if (open) {
+                const rect = fab.getBoundingClientRect();
+                panel.style.position = "fixed";
+                panel.style.left = Math.max(8, Math.min(innerWidth - panel.offsetWidth - 8, rect.right - panel.offsetWidth)) + "px";
+                panel.style.bottom = rect.top > innerHeight / 2 ? innerHeight - rect.top + 8 + "px" : "auto";
+                panel.style.top = rect.top > innerHeight / 2 ? "auto" : rect.bottom + 8 + "px";
+                panel.style.maxHeight = Math.max(rect.top - 16, innerHeight - rect.bottom - 16) + "px";
+                toggleInput.focus({preventScroll: true});
+            }
+        });
+        shadow.addEventListener("keydown", event => {
+            if (event.key !== "Escape" || !panel.classList.contains("open") || event.target.matches("select")) return;
+            event.stopPropagation();
+            panel.classList.remove("open");
+            fab.setAttribute("aria-expanded", "false");
+            fab.focus({preventScroll: true});
         });
 
         fab.addEventListener("mousedown", event => {
@@ -959,6 +1025,7 @@
             const dy = event.clientY - lastPointerY;
             if (Math.abs(dx) > 2 || Math.abs(dy) > 2) pointerMoved = true;
             if (!pointerMoved) return;
+            fab.style.translate = "";
             const left = Math.max(8, Math.min(window.innerWidth - 56, event.clientX - dragX));
             const top = Math.max(8, Math.min(window.innerHeight - 56, event.clientY - dragY));
             wrapper.style.left = `${left}px`;
@@ -1027,7 +1094,7 @@
                 case "FOCUS":
                 case "ASTERICK_SET_FOCUS":
                     setFocusMode(Boolean(message.value), message.strength || focusStrength, true, message.treatment || focusTreatment);
-                    sendResponse({ success: true, enabled: focusActive, strength: focusStrength });
+                    sendResponse({ success: true, enabled: focusActive, site: sites?.site, view: sites?.type, strength: focusStrength });
                     return false;
 
                 case "FOCUS_STRENGTH":
@@ -1087,7 +1154,7 @@
                     return false;
 
                 case "ASTERICK_GET_FOCUS_STATE":
-                    sendResponse({ success: true, enabled: focusActive, strength: focusStrength, treatment: focusTreatment, visualSettings, amazonStorefront: Boolean(amazonView) });
+                    sendResponse({ success: true, enabled: focusActive, site: sites?.site, view: sites?.type, strength: focusStrength, treatment: focusTreatment, visualSettings, amazonStorefront: Boolean(amazonView) });
                     return false;
 
                 default:

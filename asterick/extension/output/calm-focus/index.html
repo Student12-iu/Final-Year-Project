@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Asterick | Calm Focus comparison</title>
+<style>
+body{margin:auto;padding:2vw;max-width:1700px;background:#f6f0f6;color:#302237;font:16px/1.55 system-ui}
+h1{font:600 clamp(28px,4vw,48px)/1.2 Georgia;margin:.45em 0}
+select,button{font:inherit;color:inherit;background:white;padding:10px 14px;border:1px solid #62365e;border-radius:8px}
+button{cursor:pointer}button[aria-pressed=true]{background:#62365e;color:white}
+nav{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,510px),1fr));gap:24px}
+figure{margin:0}img{max-width:100%;display:block;margin:auto;border-radius:8px}
+figcaption{font-weight:650;padding:18px 0 10px}p{color:#644e68}
+</style>
+<h1>Calm Focus comparisons</h1>
+<p>Unpacked extension · synthetic pages. Select a capture to see its full size.</p>
+<nav><label>Page <select id="page"></select></label><label>Viewport <select id="size"><option value="1440">1440 × 900</option><option value="390">390 × 844</option></select></label>
+<button aria-pressed="true" data-mode="on">Calm Focus</button><button aria-pressed="false" data-mode="restored">Restored</button><button aria-pressed="false" data-mode="updated">After interaction</button></nav>
+<main><figure><figcaption>Original layout</figcaption><a><img alt="Original layout"></a></figure><figure><figcaption id="label">Calm Focus</figcaption><a><img alt="Comparison"></a></figure></main>
+<p>Restored shows the same content immediately after switching off. After interaction shows the page with Calm Focus off following the fixture task. Some tasks leave no visible change.</p>
+<script>
+const page=document.querySelector('#page'),size=document.querySelector('#size');
+for(const [key,name] of Object.entries({"wiki":"Wikipedia · Article","news-home":"Times of India · Home","news-section":"Times of India · Section","news-story":"Times of India · Story","news-live":"Times of India · Live","yt-home":"YouTube · Home","yt-search":"YouTube · Results","yt-watch":"YouTube · Watch","rail-search":"IRCTC · Search","rail-list":"IRCTC · Trains"})) page.add(new Option(name,key));
+const buttons=[...document.querySelectorAll('button')];
+function render(){
+ const active=buttons.find(b=>b.getAttribute('aria-pressed')==='true');
+ document.querySelector('#label').textContent=active.textContent;
+ document.querySelectorAll('img').forEach((img,i)=>{
+ img.parentNode.href=img.src=page.value+'-'+(i?active.dataset.mode:'native')+'-'+size.value+'.png';
+ img.alt=page.selectedOptions[0].text+' '+(i?active.textContent:'Original layout');
+ });
+}
+buttons.forEach(b=>b.onclick=()=>{buttons.forEach(a=>a.setAttribute('aria-pressed',String(a===b)));render()});
+page.onchange=size.onchange=render;render()
+</script></html>
