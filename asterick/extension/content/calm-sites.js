@@ -5,7 +5,6 @@
     const host = location.hostname;
     const site = /^[a-z][a-z0-9-]*(?:\.m)?\.wikipedia\.org$/.test(host) ? "Wikipedia"
         : host === "timesofindia.indiatimes.com" ? "Times of India"
-        : /^(www\.)?youtube\.com$/.test(host) ? "YouTube"
         : host === "www.irctc.co.in" ? "IRCTC" : "";
     if (!site) return;
 
@@ -104,8 +103,6 @@
             if (record.type === "characterData" && !el.closest("h2,h3")) continue;
             if (record.type === "childList" && [...record.addedNodes, ...record.removedNodes]
                 .every(n => n.nodeType === 1 && n.matches("[data-asterick-owned],#asterick-host"))) continue;
-            if (record.attributeName === "class" && site === "YouTube" &&
-                !el.matches("ytd-app,ytd-watch-flexy,ytd-search,ytd-browse")) continue;
             queue(el);
             if (dirty.size === 32) break;
         }
@@ -146,7 +143,7 @@
             observer.observe(document.documentElement, {subtree: true, childList: true,
                 characterData: site === "Wikipedia", attributeFilter: ["id","hidden","aria-hidden","role",
                     "class","open","href","aria-modal","theater","fullscreen","miniplayer","active",
-                    "is-shorts","type","formcontrolname","itemprop","data-articlebody",
+                    "is-shorts","page-subtype","type","formcontrolname","itemprop","data-articlebody",
                     ...(site === "IRCTC" ? ["style","name","aria-labelledby","aria-label","autocomplete"] : [])]});
             reconcile();
         }
@@ -289,81 +286,6 @@
         }
     };
 
-    // Keep the card and its destination together. CSS follows recycled renderers
-    // without retaining video URLs, titles, badges or player state.
-    detectors.YouTube = path => {
-        if (document.fullscreenElement || visible(document.querySelector("ytd-miniplayer[active]"))) return;
-        const app = single(document,"ytd-app");
-        if (!app) return;
-        const kind = path === "/" ? "home" : path === "/results" ? "search" : path === "/watch" ? "watch" : "";
-        if (!kind) return;
-        const tag = {home:"ytd-browse", search:"ytd-search", watch:"ytd-watch-flexy"}[kind];
-        const root = single(app, tag);
-        if (!root || !(root.closest("ytd-page-manager,main,[role=main]") || root.querySelector("main,[role=main],#primary"))) return;
-        if (kind === "watch") {
-            if (root.matches("[theater],[miniplayer],[fullscreen]") ||
-                !root.querySelector("#movie_player video,ytd-player video") ||
-                !root.querySelector("ytd-watch-metadata h1,#info h1")) return;
-        } else {
-            const card = kind === "home" ? "ytd-rich-grid-renderer ytd-rich-item-renderer" : "ytd-video-renderer";
-            if (!root.querySelector(card + ' a[href^="/watch?"]')) return;
-        }
-        return {root, type:"yt-" + kind, render: videoOptions()};
-    };
-
-    function videoOptions() {
-        function candidate(root, selector) {
-            const matches = all(root, selector).filter(node => buttons.has(node) || visible(node));
-            return matches.length === 1 ? matches[0] : null;
-        }
-        const buttons = new Map();
-        function release(node) {
-            const entry = buttons.get(node);
-            entry.undo?.();
-            if (document.activeElement === entry.button) {
-                node.querySelector("a[href]")?.focus({preventScroll:true});
-            }
-            entry.button.remove();
-            buttons.delete(node);
-        }
-        return ({root,type}) => {
-            let shelf, label;
-            if (type === "yt-home") {
-                shelf = candidate(root, 'ytd-rich-shelf-renderer[is-shorts]:has(a[href^="/shorts/"])');
-                label = "Shorts shelf";
-            } else if (type === "yt-watch") {
-                shelf = candidate(root, '#related ytd-watch-next-secondary-results-renderer:has(ytd-compact-video-renderer)');
-                label = "recommendations";
-            }
-            if (shelf?.querySelector("video[autoplay],ytd-playlist-panel-renderer,ytd-live-chat-frame,ytd-engagement-panel-section-list-renderer,[role=dialog],ytd-ad-slot-renderer")) shelf = null;
-            for (const [node,{button}] of buttons) {
-                if (node !== shelf || button.nextElementSibling !== node) release(node);
-            }
-            if (shelf && !buttons.has(shelf)) {
-                const button = owned("button","media-choice");
-                button.type = "button";
-                const entry = {button};
-                function describe() {
-                    button.textContent = (entry.undo ? "Show " : "Hide ") + label;
-                    button.setAttribute("aria-expanded", String(!entry.undo));
-                }
-                button.onclick = () => {
-                    if (entry.undo) {
-                        entry.undo();
-                        entry.undo = null;
-                    } else {
-                        button.focus({preventScroll:true});
-                        entry.undo = mark(shelf,"fold","media");
-                    }
-                    describe();
-                };
-                describe();
-                shelf.before(button);
-                buttons.set(shelf, entry);
-            }
-            return () => { for (const node of buttons.keys()) release(node); };
-        };
-    }
 
     function privateRail() {
         const sensitive = 'dialog[open],[aria-modal=true],[role=dialog],app-login,app-captcha,app-passenger-input,' +
@@ -375,14 +297,28 @@
         if (privateRail() || (location.hash && !/^#[\w-]*$/.test(location.hash)) ||
             /passenger|login|captcha|otp|payment|reservation/i.test(location.search + location.hash)) return;
         if (/^\/nget\/train-search\/?$/.test(path)) {
-            const forms = all(document,"app-jp-input form,app-train-search form,main form").filter(form => {
-                if (!visible(form) || !form.querySelector("button[type=submit], input[type=submit]")) return false;
+            const forms = all(document,"form").filter(form => {
+                if (!visible(form) || !visible(form.querySelector("button[type=submit],input[type=submit],button.search_btn"))) return false;
+                const journey = form.closest("app-jp-input,app-train-search");
+                if (!journey && !form.closest("main,[role=main]") && !form.querySelector("p-autocomplete")) return false;
+                // PrimeNG can put the semantic ID, label and formControlName on
+                // different wrappers. Count actual linked inputs, never wrappers.
                 const control = (key, selector) => {
-                    const field = single(form, '[formcontrolname="' + key + '" i],[name="' + key + '" i]');
-                    const input = field?.matches(selector) ? field : field && single(field,selector);
-                    if (!input || input.form !== form) return null;
-                    return input.labels?.length || input.hasAttribute("aria-label") ||
-                        document.getElementById(input.getAttribute("aria-labelledby")) ? input : null;
+                    const identity = '[formcontrolname="' + key + '" i],[name="' + key + '" i],#' + key +
+                        (key === "journeyDate" ? ",#jDate" : "");
+                    const inputs = all(form,selector).filter(input => {
+                        if (input.form !== form || !visible(input)) return false;
+                        const field = input.closest(identity);
+                        if (!field || !form.contains(field)) return false;
+                        const widget = input.closest("p-autocomplete,p-calendar,p-datepicker");
+                        const floatLabel = widget?.parentElement;
+                        return input.labels?.length || input.hasAttribute("aria-label") ||
+                            document.getElementById(input.getAttribute("aria-labelledby")) ||
+                            widget?.hasAttribute("aria-label") ||
+                            (floatLabel?.querySelector(":scope > label") && floatLabel.querySelectorAll("input:not([type=hidden])").length === 1) ||
+                            (journey && widget && widget.matches(identity) && input.hasAttribute("placeholder"));
+                    });
+                    return inputs.length === 1 ? inputs[0] : null;
                 };
                 const station = 'input[role=combobox],input[aria-autocomplete],p-autocomplete input';
                 const from = control("origin",station);

@@ -29,8 +29,10 @@
     const PRIVATE_TEXT = "textarea, select, option, output, [contenteditable], [role=textbox], [role=listbox], [role=option], [data-asterick-owned], #movie_player, ytd-player, ytd-video-preview";
     const sensitivePath = /(?:^|[./?&#=_-])(?:accounts?|myaccount|login|logon|sign[-_]?in|auth|oauth|passengers?|booking|reservation|payment|pay|checkout|orders?|profile|password|reset|captcha|otp|token|session|secret|confirmation|verify)(?:[./?&#=_-]|$)/i;
     const rail = /(^|\.)irctc\.co\.in$/.test(location.hostname);
+    // This check must also run during scanner-only recovery, before any DOM reads.
+    const youtube = /(^|\.)(youtube\.com|youtube-nocookie\.com|youtubekids\.com)$/.test(location.hostname);
     function suspended() {
-        if (rail || sensitivePath.test(location.hostname)) return true;
+        if (youtube || rail || sensitivePath.test(location.hostname)) return true;
         try {
             if (sensitivePath.test(decodeURIComponent(location.pathname + location.search + location.hash))) return true;
         } catch { return true; }
@@ -1187,7 +1189,7 @@
         }
         try {
             observer?.disconnect();
-            if (rail) return;
+            if (rail || youtube) return;
             observer = new MutationObserver(mutations => {
                 const relevant = mutations.filter(mutationMayAffectReport);
                 if (relevant.length) scheduleObservedScan(relevant);

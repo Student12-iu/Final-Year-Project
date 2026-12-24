@@ -30,13 +30,15 @@
         "content/amazon-components.js",
         "content/amazon-layout.js",
         "content/amazon-view.js",
+        "content/youtube.js",
         "content/calm-sites.js",
         "content/content.js"
       ],
       "css": [
         "content/content.css",
         "content/amazon-layout.css",
-        "content/calm-sites.css"
+        "content/calm-sites.css",
+        "content/youtube.css"
       ],
       "run_at": "document_idle"
     }

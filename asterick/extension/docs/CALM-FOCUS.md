@@ -15,7 +15,7 @@ One manifest entry loads the guarded site controller before content.js for both 
 | Times of India section | Same group rules, single narrow list and unclamped headings. Navigation and restoration exercised. | Fixture trial only. |
 | Times of India story | Column, byline, figure, related and promotion boundaries. Second story, native consent and draft after restore. | Fixture trial only. |
 | Times of India live | Timestamped timeline, two prepended entries and count after restore. Native scrolling and order. | Fixture trial only. Mid-story position with live publisher scripts unverified. |
-| YouTube home | Responsive direct-child grid and optional verified Shorts shelf. Card recycled, shelf hidden, updated and reopened. | Signed-out home had no cards. Correct native fallback. Fixture trial only. |
+| YouTube home | Responsive direct-child grid, search prompt and optional verified Shorts shelf. Card recycled, shelf hidden, updated and reopened. | The original implementation missed the signed-out search prompt. After correction, the live panel changed from 700 to 640 px and back at 1440 px. Populated feed tested on fixtures only. |
 | YouTube results | Native list, wrapped title, filters and card spacing. Replaced view on the same document. | Search for railway activated and restored. Suitable for supervised search review. |
 | YouTube watch | Dark surround, grouped metadata, separate queue, optional recommendations and theatre fallback. Silent local WebM advanced and paused on the same element across toggles. | Fixture trial only. The local fullscreen transition passed. Live playback, ads, casting, caption rendering, transcripts and mini-player need manual checks. |
 | IRCTC search | Paired stations, labelled date and class controls, native search. Keyboard selection, swap, calendar through disable, validation and login fallback. | Public landing page failed with ERR_HTTP2_PROTOCOL_ERROR. Synthetic trials only. |
@@ -37,7 +37,7 @@ node --test (Get-ChildItem tests/*-browser.cjs).FullName
 node tools/measure-calm.cjs
 ```
 
-The final run passed 7/7 unit tests and 20/20 browser tests. The browser count includes the three original Amazon and scanner regressions. Main changes are in `manifest.json`, `content/calm-sites.{js,css}`, `content/content.js`, `popup/popup.js` and `engine/page-scanner.js`. The browser fixtures and comparison gallery are in `tests/calm-browser.cjs` and `tests/fixtures/calm-comparison.html`.
+The follow-up run passed 7/7 unit tests and 22/22 browser tests. New cases cover the empty YouTube feed and nested IRCTC widgets with floating labels. Both live IRCTC routes timed out on retry, so the updated recognition is still unverified on the real site. The browser count includes the three original Amazon and scanner regressions. Main changes are in `manifest.json`, `content/calm-sites.{js,css}`, `content/content.js`, `popup/popup.js` and `engine/page-scanner.js`. The browser fixtures and comparison gallery are in `tests/calm-browser.cjs` and `tests/fixtures/calm-comparison.html`.
 
 Open `$env:CF_EVIDENCE\index.html` after the full run. There are 80 PNGs, with four states for each of ten page types at 1440×900 and 390×844. All 20 static original/restored file pairs matched by SHA-256 in the review run. The after-interaction captures show current native state. Playback evidence comes from assertions in the independent silent video test. Screenshots alone cannot verify playback.
 

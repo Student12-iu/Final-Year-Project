@@ -122,6 +122,32 @@ html[data-asterick-calm^=news] {
 }
 
 html[data-asterick-calm^=yt-] {
+    & ytd-masthead #background {
+        background: var(--cf-paper) !important;
+        box-shadow: 0 1px 0 var(--cf-line);
+    }
+    & ytd-masthead :is(yt-searchbox,ytd-searchbox) {
+        border-radius: 24px;
+        box-shadow: 0 0 0 2px var(--cf-action);
+    }
+    & [data-asterick-view=yt-home] {
+        min-block-size: calc(100dvh - 56px);
+        & ytd-rich-grid-renderer { background: var(--cf-bg); }
+        & ytd-feed-nudge-renderer #dismissible {
+            background: var(--cf-paper) !important;
+            max-width: min(640px,100%) !important;
+            margin: clamp(24px,9vh,96px) auto;
+            border: 1px solid var(--cf-line);
+            border-radius: 20px;
+            box-sizing: border-box;
+        }
+        & ytd-feed-nudge-renderer #content-wrapper {
+            background: transparent !important; box-sizing: border-box;
+            padding: clamp(20px,4vw,48px) 16px !important;
+        }
+        & ytd-feed-nudge-renderer #title { color: var(--cf-ink); line-height: 1.3; }
+        & ytd-feed-nudge-renderer #subtitle { color: var(--cf-note); font-size: 16px; line-height: 1.5; }
+    }
     & [data-asterick-fold=media] { display: none !important; }
     & [data-asterick-owned=media-choice] {
         min-height: 44px; padding: 8px 16px; border: 1px solid currentColor; cursor: pointer;
@@ -154,7 +180,8 @@ html[data-asterick-calm^=yt-] {
             & > :not(ytd-rich-item-renderer) { grid-column: 1/-1; }
         }
     }
-    & [data-asterick-view=yt-search] ytd-video-renderer {
+    & [data-asterick-view=yt-search] :is(ytd-video-renderer,yt-lockup-view-model:not(ytd-video-renderer *)) {
+        background: var(--cf-paper); padding: 12px; border-radius: 16px; box-sizing: border-box;
         max-width: 980px; margin: 16px auto; border-inline-start: 4px solid var(--cf-line);
         @media (max-width: 560px) {
             & > #dismissible { flex-direction: column; }
@@ -203,6 +230,19 @@ html[data-asterick-calm^=rail-] {
     }
     & [data-asterick-view=rail-search] {
         max-inline-size: min(100%,56rem);
+        &:has(p-autocomplete) {
+            background: var(--cf-paper) !important;
+            border-block-start: 5px solid var(--cf-action);
+            box-shadow: 0 8px 28px #30223724;
+            & :is(p-autocomplete,p-calendar,p-datepicker) input:not([type=hidden]) {
+                min-height: 46px; font-size: max(16px,1rem);
+                padding-inline-start: 2.6em; border: 1px solid var(--cf-note);
+            }
+            & p-autocomplete input { background-color: var(--cf-bg); color: var(--cf-ink); }
+            & :is(.form-group,.ui-float-label,.p-float-label):has(p-autocomplete,p-calendar) {
+                margin-block: 12px;
+            }
+        }
         & :is(label,legend) { font-weight: 600; }
         & :is(fieldset,.form-group) { min-width: 0; margin-block: 0 16px; }
         & fieldset { border: 1px solid var(--cf-line); padding: 16px; border-radius: 12px; }

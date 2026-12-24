@@ -220,6 +220,19 @@ for (const [kind,route,body] of newsCases) test("News " + kind, async t => {
 });
 
 const yt = "https://www.youtube.com";
+test("YouTube home with a search prompt and no cards", async t => {
+    const p = await open(t,yt+"/",youtube(`
+        <ytd-masthead><form><input type=search></form></ytd-masthead>
+        <ytd-browse page-subtype=home><ytd-rich-grid-renderer><div id=contents>
+        <ytd-feed-nudge-renderer><div id=dismissible><h2><span id=title>Try searching</span></h2></div>
+        </ytd-feed-nudge-renderer></div></ytd-rich-grid-renderer></ytd-browse>`));
+    await p.focusMode(true);
+    await p.view("yt-home");
+    assert.equal(await p.locator("#dismissible").evaluate(n=>getComputedStyle(n).borderRadius),"20px");
+    await p.locator("ytd-browse").evaluate(n=>n.setAttribute("page-subtype","channels"));
+    await p.view(null);
+    assert.equal(await p.locator("#dismissible").evaluate(n=>getComputedStyle(n).borderRadius),"0px");
+});
 const videoCard = i => `<ytd-rich-item-renderer>${picture}<h3><a id=video-title href="/watch?v=${i}">Route ${i}</a></h3>
     <span>Channel · 10 views</span> <button aria-label="Actions">…</button></ytd-rich-item-renderer>`;
 const home = n => `<ytd-browse><ytd-rich-grid-renderer><div id=contents>${Array.from({length:n},(_,i)=>videoCard(i)).join("")}
@@ -258,7 +271,9 @@ for (const width of [1440,390]) test("YouTube same-document transitions " + widt
             await p.waitForTimeout(150);
             assert.equal(await p.getByText("Shorts",{exact:true}).isVisible(),false);
             await p.getByText("Show Shorts shelf").click();
-            assert.equal(await p.getByText("Route 48").getAttribute("href"),"/watch?v=48");
+            assert.equal(await p.getByRole("link",{name:"Route 48",exact:true}).getAttribute("href"),"/watch?v=48");
+            assert.equal(await p.locator(".ay-row a").first().getAttribute("href"),yt+"/watch?v=48");
+            assert.equal(await p.locator(".ay-primary").getAttribute("href"),yt+"/watch?v=48");
         }
         if (type === "watch") {
             await p.getByText("Hide recommendations").click();
@@ -333,6 +348,19 @@ test("YouTube real silent playback survives enable, disable and paused navigatio
 });
 
 const railUrl = "https://www.irctc.co.in/nget/";
+test("IRCTC nested station controls and floating date label", async t => {
+    const p = await open(t,railUrl+"train-search",`
+        <app-jp-input><form>
+        <span><p-autocomplete id=origin formcontrolname=origin><input name=origin></p-autocomplete><label>From</label></span>
+        <span><p-autocomplete id=destination><input></p-autocomplete><label>To</label></span>
+        <span><p-calendar id=jDate><input></p-calendar><label>Date</label></span>
+        <button type=submit>Search</button></form></app-jp-input>`);
+    await p.focusMode(true);
+    await p.view("rail-search");
+    await p.locator("#destination").evaluate(n=>n.removeAttribute("id"));
+    await p.view(null);
+    assert.equal((await p.send("ASTERICK_RUN_PAGE_SCAN")).report.components.length,0);
+});
 const form = `<main><h1>Find trains</h1><form>
     <fieldset><legend>Stations</legend>
     <label>From<input name=origin role=combobox aria-controls=choices></label>

@@ -12,6 +12,7 @@ const statusElement = $("status");
 const restoreButton = $("restoreButton");
 let amazonStorefront = false;
 let site = "", view = "";
+let layoutReason = "";
 let remapEnabledState = false;
 let visualUpdateTimer = null;
 
@@ -53,13 +54,19 @@ async function activeTab() {
 }
 
 async function ensureContentScript(tab) {
+    let reply;
     try {
-        const reply = await chrome.tabs.sendMessage(tab.id, { type: "ASTERICK_PING" });
-        if (reply?.success) return;
+        reply = await chrome.tabs.sendMessage(tab.id, { type: "ASTERICK_PING" });
     } catch {
         // Inject latest content script if the page does not yet have a listener.
     }
 
+    if (reply?.success) {
+        if (/^https:\/\/(www\.)?youtube\.com\//.test(tab.url) && reply.youtubeLayout !== 2) {
+            throw new Error("Refresh this YouTube tab to load the updated Calm Focus controls.");
+        }
+        return;
+    }
     if (!chrome.scripting?.executeScript) {
         throw new Error("Page controls are unavailable. Reload Asterick and refresh this webpage.");
     }
@@ -95,7 +102,7 @@ function updateFocusCopy(enabled) {
     if (site) {
         const page = view === "wiki" ? "article" : view.split("-").pop();
         focusSubtext.textContent = enabled
-            ? (view ? site + " · " + (page === "list" ? "train results" : page) : "Original layout kept on this page")
+            ? (layoutReason || (view ? site + " · " + (page === "list" ? "train results" : page) : "Original layout kept on this page"))
             : "Off · " + site;
         return;
     }
@@ -192,6 +199,7 @@ async function applyFocus(enabled) {
         });
         if (response && response.success === false) throw new Error(response.error || "Focus Mode update failed.");
         view = response.view || "";
+        layoutReason = response.reason || "";
         focusToggle.checked = enabled;
         updateFocusCopy(enabled);
         setStatus(enabled ? (site ? focusSubtext.textContent : "Calm Focus is on.") : "Calm Focus is off; original supported styles restored.", "success");
@@ -252,6 +260,7 @@ async function syncSettings() {
             amazonStorefront = Boolean(response.amazonStorefront);
             site = response.site || "";
             view = response.view || "";
+            layoutReason = response.reason || "";
             $("genericFocusOptions").hidden = amazonStorefront || Boolean(site);
             focusToggle.checked = response.enabled;
             focusStrength.value = response.strength || focusStrength.value;

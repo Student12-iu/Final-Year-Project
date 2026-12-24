@@ -35,6 +35,7 @@
     const amazonView = window.AsterickAmazonView;
     const sites = window.AsterickSites;
     function siteStatus() {
+        if (sites.reason) return sites.reason;
         if (!sites.type) return "Original layout kept on this page";
         const page = sites.type === "wiki" ? "article" : sites.type.split("-").pop();
         return sites.site + " · " + (page === "list" ? "train results" : page);
@@ -459,7 +460,7 @@
         amazonView?.setEnabled(focusActive, () => setFocusMode(false));
         sites?.setEnabled(focusActive, () => {
             if (statusNode && statusNode.textContent !== siteStatus()) statusNode.textContent = siteStatus();
-        });
+        }, () => setFocusMode(false));
 
         if (shadow) {
             if (toggleInput) toggleInput.checked = focusActive;
@@ -1088,13 +1089,13 @@
 
             switch (message.type) {
                 case "ASTERICK_PING":
-                    sendResponse({ success: true, version: "0.8.0" });
+                    sendResponse({ success: true, version: chrome.runtime.getManifest().version, youtubeLayout: 2 });
                     return false;
 
                 case "FOCUS":
                 case "ASTERICK_SET_FOCUS":
                     setFocusMode(Boolean(message.value), message.strength || focusStrength, true, message.treatment || focusTreatment);
-                    sendResponse({ success: true, enabled: focusActive, site: sites?.site, view: sites?.type, strength: focusStrength });
+                    sendResponse({ success: true, enabled: focusActive, site: sites?.site, view: sites?.type, reason: sites?.reason, strength: focusStrength });
                     return false;
 
                 case "FOCUS_STRENGTH":
@@ -1154,7 +1155,7 @@
                     return false;
 
                 case "ASTERICK_GET_FOCUS_STATE":
-                    sendResponse({ success: true, enabled: focusActive, site: sites?.site, view: sites?.type, strength: focusStrength, treatment: focusTreatment, visualSettings, amazonStorefront: Boolean(amazonView) });
+                    sendResponse({ success: true, enabled: focusActive, site: sites?.site, view: sites?.type, reason: sites?.reason, strength: focusStrength, treatment: focusTreatment, visualSettings, amazonStorefront: Boolean(amazonView) });
                     return false;
 
                 default:
@@ -1201,6 +1202,11 @@
         }
 
         createFloatingWidget();
+        if (sites?.site === "YouTube") {
+            new MutationObserver(() => {
+                if (document.body && host && !host.isConnected) document.body.append(host);
+            }).observe(document.documentElement, {childList:true});
+        }
 
         chrome.storage.local.get([
             "asterickFocusMode",
