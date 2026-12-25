@@ -630,6 +630,7 @@ test("YouTube centered Home survives reload, delayed data, native return and ren
     const shell = p.locator(".ay-workspace");
     await verifyWorkspace(p);
     const scope = text=>shell.locator(".ay-scope").filter({hasText:text});
+    await shell.locator(".ay-local").click();
     await scope("Programming").click();
     assert.equal(await shell.locator(".ay-pick").count(),2);
     await scope("Robotics").click();
@@ -703,6 +704,7 @@ test("YouTube Home and Explore keep topics horizontal and reachable across updat
     assert.equal(await left.isDisabled(),true);
     await p.locator(".ay-count").filter({hasText:"69 loaded"}).waitFor();
     await capture("home-1884");
+    await p.locator(".ay-local").click();
     await right.click();
     await p.waitForFunction(()=>document.querySelector(".ay-topics .ay-filters").scrollLeft>0);
     await left.click();
@@ -739,6 +741,86 @@ test("YouTube Home and Explore keep topics horizontal and reachable across updat
     assert.ok(await chips.isVisible());
 });
 
+test("YouTube All videos crosses batches in both directions and topic links open full feeds",async t=>{
+    const page=richHome.replace('<div id="contents">'+gridItems,
+        '<div id="contents">'+gridItems+gridItems+'<ytd-continuation-item-renderer></ytd-continuation-item-renderer>');
+    const p=await open(t,yt+"/",centerPage('<style>header::after{content:"";position:fixed;inset:56px 0 auto;height:56px;background:#101923}ytd-continuation-item-renderer{display:block;height:48px}</style>'+page),1908);
+    await p.setViewportSize({width:1908,height:952});
+    await p.focusMode(true);
+    await p.view("yt-home");
+    const rows=p.locator(".ay-rows");
+    await p.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+    const top=await p.locator(".ay-bar").boundingBox();
+    assert.ok(top.y>=112);
+    await p.evaluate(()=>scrollTo(0,0));
+    await p.evaluate(()=>{
+        const more=document.querySelector("ytd-continuation-item-renderer");
+        window.loads=0;
+        const observer=new IntersectionObserver(entries=>{
+            for (const e of entries) if (e.isIntersecting && e.intersectionRect.height>0) {
+                window.loads++;
+                for(let i=0;i<20;i++){
+                    const clone=more.parentNode.firstElementChild.cloneNode(true);
+                    clone.querySelector("h3 a").textContent="More recommendations "+i;
+                    clone.querySelectorAll("a").forEach(a=>a.href="/watch?v=rec"+i);
+                    more.before(clone);
+                }
+                more.remove();
+                observer.disconnect();
+            }
+        });
+        observer.observe(more);
+    });
+    const capture=async label=>{
+        if (!process.env.YT_QA) return;
+        const dir=path.join(process.env.YT_QA,"screens");
+        await fs.mkdir(dir,{recursive:true});
+        await p.screenshot({path:path.join(dir,"stream-home-"+label+".png")});
+    };
+    await rows.locator("canvas").first().waitFor();
+    await capture("initial");
+    assert.equal(await p.evaluate(()=>window.loads),0);
+    const edge=down=>rows.evaluate((el,down)=>el.scrollTop=down ? el.scrollHeight : 0,down);
+    await edge(true);
+    await p.locator(".ay-count").filter({hasText:"7–24"}).waitFor();
+    await edge(true);
+    await p.locator(".ay-count").filter({hasText:"44 loaded"}).waitFor();
+    await rows.getByText("More recommendations 0",{exact:true}).waitFor();
+    assert.equal(await p.evaluate(()=>window.loads),1);
+    assert.equal(await p.locator("[data-asterick-load]").count(),0);
+    assert.equal(await p.locator(".ay-primary").getAttribute("href"),yt+"/watch?v=lesson0");
+    await capture("next");
+    for(let n=0;n<5;n++){
+        await edge(false);
+        await p.waitForTimeout(65);
+    }
+    await p.locator(".ay-count").filter({hasText:"1–18"}).waitFor();
+    assert.equal(await p.evaluate(()=>scrollY),0);
+    assert.equal(await rows.locator(".ay-row").count(),18);
+    for(let n=0;n<6;n++){
+        await edge(true);
+        await p.waitForTimeout(65);
+    }
+    await p.locator(".ay-more").filter({hasText:"No more videos yet"}).waitFor();
+    assert.equal(await p.evaluate(()=>window.loads),1);
+    const url=yt+"/results?search_query=Football&sp=EgIQAQ%253D%253D";
+    const results=Array.from({length:30},(_,i)=>videoCard(i).replaceAll("rich-item","video")).join("");
+    fixture.set(url,'<!doctype html><meta charset=utf-8><link rel=icon href="data:,">'+centerPage(
+        '<ytd-search><ytd-section-list-renderer><div id="contents">'+results+'</div></ytd-section-list-renderer></ytd-search>'));
+    const link=p.locator("a.ay-scope").filter({hasText:"Football"});
+    await link.click();
+    await p.view("yt-explore");
+    assert.equal(p.url(),url+"#asterick-topic");
+    assert.equal(await p.locator(".ay-accent").textContent(),"Football");
+    assert.match(await p.locator(".ay-count").textContent(),/^30 loaded/);
+    assert.ok((await p.locator(".ay-topics").boundingBox()).y>=(await p.locator(".ay-bar").boundingBox()).y+40);
+    assert.match(await p.locator(".ay-scope").filter({hasText:"Music"}).getAttribute("href"),/search_query=Music&/);
+    await p.reload();
+    await p.view("yt-explore");
+    await p.locator(".ay-scope").filter({hasText:"All videos"}).click();
+    await p.view("yt-home");
+});
+
 test("YouTube categories follow incoming and recycled titles without activating native chips",async t=>{
     const p = await open(t,yt+"/",centerPage(richHome));
     await p.evaluate(()=>{
@@ -748,6 +830,7 @@ test("YouTube categories follow incoming and recycled titles without activating 
     await p.focusMode(true);
     await p.view("yt-home");
     const panel=p.locator(".ay-workspace");
+    await panel.locator(".ay-local").click();
     await panel.locator(".ay-scope").filter({hasText:"Music"}).press("Enter");
     await panel.locator(".ay-next").press("Enter");
     const primary=panel.locator(".ay-primary");
@@ -822,9 +905,11 @@ test("YouTube folded Home loads source-less thumbnails for the current page and 
     assert.equal(await feed.locator("img[src]").count(),18);
     assert.equal(await feed.locator("[data-asterick-thumbnail]").count(),0);
     assert.equal(await p.evaluate(()=>scrollY),0);
-    await shell.getByText("More items",{exact:true}).click();
-    await p.waitForFunction(()=>document.querySelectorAll(".ay-rows canvas").length===6);
+    await shell.locator(".ay-rows").evaluate(el=>el.scrollTop=el.scrollHeight);
+    await p.waitForFunction(()=>document.querySelectorAll("#contents img[src]").length===24);
+    await p.waitForFunction(()=>document.querySelectorAll(".ay-rows canvas").length===18);
     assert.equal(await feed.locator("img[src]").count(),24);
+    await shell.locator(".ay-local").click();
     await shell.locator(".ay-scope").filter({hasText:"Music"}).click();
     await shell.locator(".ay-collection canvas").first().waitFor();
     await feed.locator("img").first().evaluate(img=>img.replaceWith(new Image()));
@@ -906,7 +991,10 @@ test("YouTube centered Home and Playlists use the available width and restore na
             const shell=p.locator(".ay-workspace");
             await shell.locator(".ay-pick canvas").first().waitFor({state:"attached"});
             assert.equal(await p.locator("#contents").evaluate(n=>n.offsetHeight),0);
-            if (kind==="home") await shell.locator(".ay-scope").filter({hasText:"Music"}).click();
+            if (kind==="home") {
+                await shell.locator(".ay-local").click();
+                await shell.locator(".ay-scope").filter({hasText:"Music"}).click();
+            }
             await capture("enabled");
             if (kind==="home") {
                 await shell.locator(".ay-collection").filter({hasText:"Soundtracks"}).waitFor();

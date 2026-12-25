@@ -25,7 +25,7 @@ html[data-asterick-calm^="yt-"] {
     & [data-asterick-view=yt-home] ytd-rich-grid-renderer { background-color:#09111c; }
     /* Search uses a centred flex row. Stack our workspace above its
        container so neither one pushes the other beyond the viewport. */
-    & ytd-search[data-asterick-view=yt-search] {
+    & ytd-search:is([data-asterick-view=yt-search],[data-asterick-view=yt-explore]) {
         flex-direction:column!important; align-items:center; justify-content:flex-start;
     }
     & [data-asterick-view] ytd-feed-filter-chip-bar-renderer {
@@ -218,7 +218,11 @@ html[data-asterick-calm^="yt-"] {
         block-size:0!important; min-block-size:0!important; max-block-size:0!important;
         padding-block:0!important; margin-block:0!important; border-block-width:0!important;
         overflow:clip!important; contain:paint;
-        &:has([data-asterick-thumbnail=pending]) { contain:none; }
+        &:has([data-asterick-thumbnail=pending],[data-asterick-load=next]) { contain:none; }
+    }
+    & [data-asterick-view] ytd-continuation-item-renderer[data-asterick-load=next] {
+        position:fixed!important; inset:60vh auto auto 45vw!important;
+        width:120px!important; height:60px!important; opacity:0!important; pointer-events:none!important;
     }
     /* Give the site's lazy image loader a viewport intersection while
        its original card remains below the workspace or in a folded list. */
@@ -229,9 +233,12 @@ html[data-asterick-calm^="yt-"] {
         & > img { width:100%!important; height:100%!important; }
     }
     & :is([data-asterick-view=yt-home],[data-asterick-view=yt-explore]):has(ytd-feed-filter-chip-bar-renderer) > .ay-workspace {
-        margin-block-start:calc(var(--ytd-rich-grid-chips-bar-height,56px) + 16px);
+        --ay-chip-space:max(56px,var(--ytd-rich-grid-chips-bar-height,56px));
+        margin-block-start:calc(var(--ay-chip-space) + 16px);
         &[data-native] { inset-block-start:calc(var(--ytd-masthead-height,56px) + 56px); }
-        &:not([data-native]):has(.ay-topics) { margin-block-start:16px; }
+        /* YouTube can keep a fixed backdrop for the chips even when
+           their controls are collapsed. Reserve that second header row. */
+        scroll-margin-block-start:calc(var(--ytd-masthead-height,56px) + var(--ytd-rich-grid-chips-bar-height,56px) + 16px);
     }
     & :is([data-asterick-view=yt-home],[data-asterick-view=yt-explore]):has(> .ay-workspace:not([data-native]) .ay-topics)
       ytd-feed-filter-chip-bar-renderer:not(:focus-within) { display:none!important; }
@@ -329,13 +336,23 @@ html[data-asterick-calm^="yt-"] {
             font-size:14px; font-variant-numeric:tabular-nums;
             background:#080e1770; color:inherit; text-align:center;
         }
-        & .ay-topics .ay-scope[aria-pressed=true] {
+        & .ay-topics .ay-scope:is([aria-pressed=true],[aria-current=page]) {
             color:#261406; background:#ffbb72; border-color:#ffd7ac; box-shadow:none;
             & .ay-sub { background:#fff5; }
         }
         & .ay-media-choice { width:auto; margin-block:4px; }
+        & .ay-rows { max-height:clamp(280px,51vh,740px); overscroll-behavior-y:contain; }
+        & .ay-rows:focus-visible { outline-offset:-3px; }
+        & .ay-results > .ay-pager:empty { margin:0; }
+        & .ay-local { font-size:14px; }
+        & .ay-tools:has(.ay-local) .ay-find { min-width:min(100%,180px); }
         & .ay-row .ay-pick { grid-template-columns:35% minmax(0,1fr); }
         & .ay-preview .ay-art { max-height:clamp(260px,44vh,650px); margin-inline:auto; background:#060c14; }
+        @container ay (min-width:831px) {
+            /* Leave room for both fixed Home bars, the topics and actions. */
+            &:has(.ay-native-topics:not([hidden])) .ay-rows { max-height:clamp(240px,100dvh - 515px,740px); }
+            &:has(.ay-native-topics:not([hidden])) .ay-preview .ay-art { max-height:clamp(210px,100dvh - 614px,650px); }
+        }
         @container ay (max-width:830px) {
             & .ay-scopes { padding:4px 6px; }
             & .ay-topics { gap:2px; }

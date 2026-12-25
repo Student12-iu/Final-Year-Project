@@ -126,7 +126,9 @@
                 return;
             }
         }
-        return {root,kind,list};
+        const topic = kind === "search" && location.hash === "#asterick-topic" &&
+            params.get("search_query")?.trim().slice(0,100);
+        return topic ? {root,kind:"explore",topic,list} : {root,kind,list};
     }
 
     function dispose() {
@@ -135,6 +137,7 @@
         if (!old) return;
         const active = old.shell.contains(document.activeElement);
         old.abort.abort();
+        old.stopLoading?.();
         old.topicResize?.disconnect();
         clearThumbnails(old);
         old.releaseSource?.();
@@ -151,14 +154,14 @@
         try {
             const data = detect();
             if (!data || current?.root !== data.root || current.kind !== data.kind ||
-                current.video !== data.video || !current.shell.isConnected) dispose();
+                current.video !== data.video || current.topic !== data.topic || !current.shell.isConnected) dispose();
             if (data) {
                 const {root,kind} = data;
                 const type = "yt-"+kind;
                 if (!current) {
                     const shell = owned("section","workspace");
                     shell.setAttribute("aria-label","Calm Focus · "+names[kind]);
-                    current = {root,kind,type,video:data.video,shell,abort:new AbortController(),
+                    current = {root,kind,type,topic:data.topic,video:data.video,shell,abort:new AbortController(),
                         options:videoOptions(),undo:mark(root,"view",type),gate:mark(document.documentElement,"calm",type)};
                     const channelHeader = kind === "channel" && root.querySelector(":scope > #header");
                     if (channelHeader) channelHeader.after(shell);
@@ -325,6 +328,7 @@
     }
     function minimal(view) {
         if (view.mode === "native") return;
+        view.stopLoading?.();
         view.topicResize?.disconnect();
         clearThumbnails(view);
         view.releaseSource?.();
@@ -642,6 +646,7 @@
 
     function sourceMode(view,open,target) {
         if (current !== view) return;
+        view.stopLoading?.();
         view.nativeOpen = open;
         view.shell.toggleAttribute("data-native",open);
         view.feed.textContent = open ? "Back to Calm Focus" : "Original layout";
@@ -670,6 +675,14 @@
         ["Fitness",/\b(fitness|workout|gym|yoga|bodybuilding)\b/i]
     ];
     const isExplorer = kind=>kind === "home" || kind === "explore";
+    // Public "Filters → Videos" link. The fragment tells Calm Focus to
+    // keep the Explore layout. No searches are run until a link is followed.
+    function topicLink(name) {
+        const link = element("a","scope");
+        link.href = name ? "/results?search_query="+encodeURIComponent(name)+"&sp=EgIQAQ%253D%253D#asterick-topic" : "/";
+        link.title = name ? "Explore "+name+" videos on YouTube" : "Return to YouTube Home";
+        return link;
+    }
     function feedTopics(root) {
         const chips = all(root,"ytd-feed-filter-chip-bar-renderer :is(yt-chip-cloud-chip-renderer,yt-chip-view-model,[role=tab]),"+
             "yt-chip-cloud-renderer yt-chip-cloud-chip-renderer");
@@ -702,6 +715,8 @@
         for (const node of nodes) {
             const item = readCard(node,view.kind);
             if (!item) continue;
+            if (view.topic && (item.type !== "Video" ||
+                node.closest("ytd-secondary-search-container-renderer,ytd-reel-shelf-renderer,ytd-shelf-renderer"))) continue;
             if (view.kind === "history") {
                 if (!historyCard(item)) continue;
                 item.order = items.length;
@@ -715,6 +730,9 @@
             return;
         }
         if (view.mode !== "browse") createBrowser(view);
+        const extend = view.continuous && items.length>view.items.length &&
+            view.rows.scrollTop>0 && view.rows.scrollHeight-view.rows.clientHeight-view.rows.scrollTop < view.rows.clientHeight*.65;
+        if (view.stopLoading && (items.length !== view.items.length || !view.loader.isConnected)) view.stopLoading();
         view.refreshTools?.();
         if (view.nativeTopics) view.nativeTopics.hidden = !view.root.querySelector("ytd-feed-filter-chip-bar-renderer");
         const topics = isExplorer(view.kind) ? feedTopics(view.root) : [];
@@ -723,7 +741,7 @@
             Object.keys(item).length === Object.keys(view.items[i]).length &&
             Object.keys(item).every(k=>item[k] === view.items[i][k]))) return;
         view.topicKey = topicKey;
-        if (isExplorer(view.kind) || view.kind === "library") view.categories = groupFeed(items,topics);
+        if (!view.topic && (isExplorer(view.kind) || view.kind === "library")) view.categories = groupFeed(items,topics);
         view.items = items;
         if (view.kind === "history" && !view.initialDate) {
             view.scope = items[0].scope;
@@ -737,6 +755,7 @@
             view.status.textContent = "";
         }
         renderList(view);
+        if (extend && view.start+pageSize<view.matches.length) shiftFeed(view,pageSize/2);
     }
     function topicRow(view,bar) {
         const {scopeList,filters} = view;
@@ -828,6 +847,21 @@
         bar.insertBefore(feed,bar.lastChild);
         if (isExplorer(view.kind)) {
             topicRow(view,bar);
+            if (!view.topic) {
+                const local = button("Filter loaded",()=>{
+                    view.local = !view.local;
+                    local.setAttribute("aria-pressed",String(view.local));
+                    view.scope = "";
+                    view.collection = null;
+                    view.page = view.start = 0;
+                    view.selected = null;
+                    renderList(view,true);
+                },"local");
+                local.setAttribute("aria-pressed","false");
+                local.title = "Limit topic buttons to videos already loaded on this page";
+                tools.append(local);
+            }
+            startFeed(view);
             view.switchList = button("List videos",()=>{
                 view.flat = !view.flat;
                 view.page = 0;
@@ -912,12 +946,79 @@
     }
 
     const pageSize = 18;
+    // Keep a bounded window of rows. Shift it by half a page so a visible
+    // anchor survives in either direction, including with variable title heights.
+    function shiftFeed(view,step) {
+        const {rows,start,matches} = view;
+        const next = Math.max(0,Math.min(matches.length-pageSize,start+step));
+        if (next===start) return;
+        const anchor = Math.max(start,next);
+        const before = rows.children[anchor-start].getBoundingClientRect().top;
+        view.start = next;
+        renderList(view);
+        rows.scrollTop += rows.children[anchor-next].getBoundingClientRect().top-before;
+        view.lastY = rows.scrollTop;
+    }
+    function loadNext(view) {
+        if (view.stopLoading || view !== current || view.nativeOpen || !view.continuous) return;
+        const card = view.items[0].node;
+        const renderer = card.closest("ytd-rich-grid-renderer") || card.closest("ytd-section-list-renderer");
+        const loader = renderer?.querySelector(":scope > :is(#contents,#continuations) > ytd-continuation-item-renderer,:scope > ytd-continuation-item-renderer");
+        if (!loader || loader.closest("[hidden]") || loader.querySelector(protectedContent)) {
+            view.status.textContent = "No more videos available. Check the original layout for YouTube controls.";
+            view.more.textContent = "No more videos yet · Retry";
+            return;
+        }
+        // On a user scroll, let YouTube's own intersection observer see
+        // the next-page sentinel. Never move it out of the source list.
+        view.loader = loader;
+        const undo = mark(loader,"load","next");
+        view.status.textContent = "Loading more videos";
+        view.more.textContent = "Loading…";
+        view.more.disabled = true;
+        const timer = setTimeout(()=>{
+            view.stopLoading();
+            view.more.textContent = "Try again";
+            view.status.textContent = "No new videos arrived. Try again or use the original layout.";
+        },10000);
+        view.stopLoading = ()=>{
+            clearTimeout(timer);
+            undo();
+            view.loader = view.stopLoading = null;
+            view.more.disabled = false;
+            view.more.textContent = "Load more";
+            view.status.textContent = "";
+        };
+    }
+    function startFeed(view) {
+        const {rows} = view;
+        view.start = view.lastY = 0;
+        view.rowSources = new WeakMap();
+        rows.tabIndex = 0;
+        view.more = button("Load more",()=>loadNext(view),"more");
+        rows.onscroll = ()=>{
+            if (current!==view || !view.continuous || view.nativeOpen) return;
+            const y = rows.scrollTop;
+            const delta = y-view.lastY;
+            view.lastY = y;
+            const gap = rows.scrollHeight-rows.clientHeight-y;
+            if (delta>0 && gap<rows.clientHeight*.65) {
+                if (view.start+pageSize<view.matches.length) shiftFeed(view,pageSize/2);
+                else loadNext(view);
+            } else if (delta<0 && y<rows.clientHeight*.65 && view.start>0) {
+                shiftFeed(view,-pageSize/2);
+            }
+        };
+    }
     function renderList(view, announce = false) {
         const {items,scopeList,rows,kind,filters} = view;
         const remembered = selections.get(view.root);
         const old = view.selected || remembered;
         const scopes = new Map([["",items.length]]);
-        for (const item of items) {
+        if (view.topic) {
+            scopes.set(view.topic,items.length);
+            for (const [topic] of subjects) if (!scopes.has(topic)) scopes.set(topic,0);
+        } else for (const item of items) {
             for (const group of view.categories?.get(item) || [item.scope]) if (group) scopes.set(group,(scopes.get(group)||0)+1);
         }
         if (!scopes.has(view.scope)) view.scope = "";
@@ -931,6 +1032,13 @@
         const fragment = document.createDocumentFragment();
         for (const [name,count] of scopes) {
             if (scopes.size === 2 && name === "Video" && count === items.length) continue;
+            if (isExplorer(kind) && !view.local && (name || view.topic)) {
+                const link = topicLink(name);
+                link.append(element("span","scope-title",name || allLabel));
+                if (name===view.topic) link.setAttribute("aria-current","page");
+                fragment.append(link);
+                continue;
+            }
             const entry = button("",()=>{
                 view.scope = name;
                 view.collection = null;
@@ -952,7 +1060,7 @@
             filters.scrollLeft = offset;
             if (activeScope>=0) {
                 const same = [...filters.children].find(btn=>btn.firstElementChild.textContent===focusedName);
-                focus(same || filters.querySelector('[aria-pressed=true]'));
+                focus(same || filters.querySelector('[aria-pressed=true],[aria-current=page]'));
             }
             view.updateTopics();
         } else if (activeScope >= 0) focus(filters.children[activeScope] || filters.firstElementChild);
@@ -960,12 +1068,15 @@
         const matches = items.filter(i=>(!view.format || i.type === view.format) &&
             (!view.scope || (view.categories ? view.categories.get(i).has(view.scope) : i.scope === view.scope)) && (!query ||
             (i.title+" "+i.by).toLocaleLowerCase().includes(query)));
+        view.continuous = isExplorer(kind) && !view.local && !query;
+        if (!view.continuous) view.stopLoading?.();
         if (view.switchList && collectionRows(view,matches,old,announce)) return;
         view.collection = null;
         const previous = matches.findIndex(i=>i.node === old?.node && i.href === old?.href);
         if (previous >= 0 && !announce) view.page = Math.floor(previous/pageSize);
         if (view.page*pageSize >= matches.length) view.page = 0;
-        const start = view.page * pageSize;
+        if (view.continuous) view.start = Math.max(0,Math.min(view.start,matches.length-pageSize));
+        const start = view.continuous ? view.start : view.page * pageSize;
         view.count.textContent = matches.length+" loaded"+(matches.length>pageSize ? " · "+(start+1)+"–"+Math.min(start+pageSize,matches.length) : "");
         const entries = document.createDocumentFragment();
         const pageItems = matches.slice(start,start+pageSize);
@@ -995,14 +1106,17 @@
         const scroll = rows.scrollTop;
         rows.replaceChildren(kind === "history" ? historyRows(view,pageItems,entries) : entries);
         rows.scrollTop = announce ? 0 : scroll;
+        view.lastY = rows.scrollTop;
         if (index >= 0) {
             const controls = all(rows,"button,a,summary");
             const same = source && controls.find(el=>el.className === focused.className && view.rowSources.get(el) === source);
-            focus(same || controls[index] || view.search);
+            focus(same || (view.continuous ? rows : controls[index]) || view.search);
         }
         view.matches = matches;
         view.pager.replaceChildren();
-        if (matches.length > pageSize) {
+        if (view.continuous) {
+            if (start+pageSize>=matches.length) view.pager.append(view.more);
+        } else if (matches.length > pageSize) {
             for (const delta of [-1,1]) {
                 const page = button(delta<0 ? "Earlier items" : "More items",()=>{
                     view.page += delta;
@@ -1021,14 +1135,18 @@
             clearThumbnails(view);
         } else {
             const initial = kind === "history" ? Math.max(0,pageItems.findIndex(i=>i.type !== "Short")) : 0;
-            select(view,previous >= start && previous < start+pageSize ? previous : start+initial,false);
+            select(view,previous >= 0 && (view.continuous || previous >= start && previous < start+pageSize) ? previous : start+initial,false);
         }
         if (announce) view.status.textContent = view.count.textContent;
     }
     function select(view,index,action) {
         const item = view.matches[index];
         if (!item || current !== view) return;
-        if (!view.collection && Math.floor(index/pageSize) !== view.page) {
+        if (view.continuous && action && (index<view.start || index>=view.start+pageSize)) {
+            view.start = Math.max(0,index-pageSize/2);
+            view.selected = item;
+            renderList(view);
+        } else if (!view.continuous && !view.collection && Math.floor(index/pageSize) !== view.page) {
             view.selected = item;
             view.page = Math.floor(index/pageSize);
             renderList(view);
@@ -1037,7 +1155,7 @@
         if (["home","search","channel","explore"].includes(view.kind))
             selections.set(view.root,{node:item.node,href:item.href});
         const {rows,detail,shell} = view;
-        const local = view.collection ? view.collectionIndex : index%pageSize;
+        const local = view.collection ? view.collectionIndex : view.continuous ? index-view.start : index%pageSize;
         const picks = rows.querySelectorAll(".ay-pick");
         picks.forEach((pick,i)=>pick.setAttribute("aria-pressed",String(i === local)));
         const disclosure = picks[local]?.closest("details");
@@ -1047,7 +1165,7 @@
         const prefix = history || view.kind === "library" ? "You   /   " : "";
         const trail = view.collection ? view.scope+"   /   " : "";
         view.path.replaceChildren(document.createTextNode(prefix+names[view.kind]+"   /   "+trail),
-            element("span","accent",view.collection || view.scope || (isExplorer(view.kind) ? "All videos" :
+            element("span","accent",view.topic || view.collection || view.scope || (isExplorer(view.kind) ? "All videos" :
                 view.kind === "library" ? item.title : item.scope || "Loaded items")));
         const back = button("← Back to results",()=>{
             shell.removeAttribute("data-detail");
@@ -1101,6 +1219,10 @@
             detail.append(nav);
         }
         if (action) {
+            if (view.continuous && picks[local]) {
+                const box=rows.getBoundingClientRect(), row=picks[local].getBoundingClientRect();
+                if (row.top<box.top || row.bottom>box.bottom) rows.scrollTop+=row.top-box.top;
+            }
             shell.setAttribute("data-detail","");
             view.status.textContent = "Preview · "+item.title;
             if (!prevFocus && getComputedStyle(back).display !== "none") jump(title);
