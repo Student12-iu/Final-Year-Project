@@ -5,6 +5,10 @@ INSTALL
 -------
 In chrome://extensions enable Developer mode, click Load unpacked, and select this folder (asterick/extension). After updating the code, reload the extension and refresh the website.
 
+YOUTUBE CALM FOCUS
+------------------
+See docs/youtube/README.md for topic feeds, continuous scrolling, keyboard controls, and verification steps.
+
 NEW VISUAL ADJUSTMENTS
 ----------------------
 - Contrast: user-adjustable 80–160%.
