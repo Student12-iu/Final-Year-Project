@@ -660,6 +660,206 @@ test("YouTube centered Home survives reload, delayed data, native return and ren
     assert.equal(await shell.count(),0);
 });
 
+test("YouTube Home and Explore keep topics horizontal and reachable across updates",async t=>{
+    const more = ["Real Madrid","Travel","Gaming","Technology","Fitness","Podcasts","Live","Street food","Classical music","Mixes","Premier League","Data Structures"];
+    const p = await open(t,yt+"/",centerPage(richHome),1884);
+    await p.setViewportSize({width:1884,height:940});
+    await p.evaluate(names=>{
+        const chips = document.querySelector("ytd-feed-filter-chip-bar-renderer");
+        const list = document.querySelector("#contents");
+        for (const name of names) {
+            const chip=document.createElement("yt-chip-cloud-chip-renderer");
+            chip.textContent=name;
+            chips.append(chip);
+        }
+        for (let i=0;i<57;i++) {
+            const card=list.firstElementChild.cloneNode(true);
+            card.querySelector("h3 a").textContent=names[i%names.length]+" highlights "+i;
+            card.querySelectorAll("a").forEach(a=>a.href="/watch?v=extra"+i);
+            list.append(card);
+        }
+    },more);
+    await p.focusMode(true);
+    await p.view("yt-home");
+    const strip = p.locator(".ay-topics .ay-filters");
+    const chips = p.locator("ytd-feed-filter-chip-bar-renderer");
+    const left = p.getByRole("button",{name:"Previous topics"});
+    const right = p.getByRole("button",{name:"More topics"});
+    const capture = async name=>{
+        if (!process.env.YT_QA) return;
+        const dir=path.join(process.env.YT_QA,"screens");
+        await fs.mkdir(dir,{recursive:true});
+        await p.mouse.move(0,0);
+        await p.screenshot({path:path.join(dir,"topics-"+name+".png")});
+    };
+    const check = async ()=>{
+        await verifyWorkspace(p);
+        assert.ok(await strip.evaluate(el=>el.scrollWidth>el.clientWidth && el.scrollHeight===el.clientHeight &&
+            new Set(Array.from(el.children,n=>n.offsetTop)).size===1 &&
+            el.getBoundingClientRect().bottom<=document.querySelector(".ay-results").getBoundingClientRect().top));
+    };
+    await check();
+    assert.equal(await chips.isVisible(),false);
+    assert.equal(await left.isDisabled(),true);
+    await p.locator(".ay-count").filter({hasText:"69 loaded"}).waitFor();
+    await capture("home-1884");
+    await right.click();
+    await p.waitForFunction(()=>document.querySelector(".ay-topics .ay-filters").scrollLeft>0);
+    await left.click();
+    await p.waitForFunction(()=>document.querySelector(".ay-topics .ay-filters").scrollLeft===0);
+    await strip.locator(".ay-scope").first().press("End");
+    await p.keyboard.press("Enter");
+    const selected=strip.locator('[aria-pressed="true"]');
+    const name=await selected.locator(".ay-scope-title").textContent();
+    assert.equal(name,"Data Structures");
+    await p.locator("#contents h3 a").last().evaluate(n=>n.textContent="Data Structures and algorithms");
+    await selected.getByText("5 loaded").waitFor();
+    assert.ok(await selected.evaluate(n=>n===document.activeElement && n.getBoundingClientRect().right<=n.parentElement.getBoundingClientRect().right+1));
+    await capture("home-selected-1884");
+    await p.keyboard.press("Home");
+    await p.keyboard.press("ArrowRight");
+    await p.keyboard.press("Enter");
+    assert.equal(await selected.locator(".ay-scope-title").textContent(),"Music");
+    await p.getByRole("button",{name:"YouTube filters"}).click();
+    assert.ok(await chips.isVisible());
+    await p.getByText("Back to Calm Focus").click();
+    assert.equal(await selected.locator(".ay-scope-title").textContent(),"Music");
+    await p.evaluate(()=>{
+        history.pushState({},"","/feed/explore");
+        document.querySelector("ytd-browse").setAttribute("page-subtype","explore");
+    });
+    await p.view("yt-explore");
+    for (const width of [1366,1024,768,390,320]) {
+        await p.setViewportSize({width,height:844});
+        await check();
+        if (width===390) await capture("explore-390");
+    }
+    await p.focusMode(false);
+    await p.view(null);
+    assert.ok(await chips.isVisible());
+});
+
+test("YouTube categories follow incoming and recycled titles without activating native chips",async t=>{
+    const p = await open(t,yt+"/",centerPage(richHome));
+    await p.evaluate(()=>{
+        window.chipClicks = 0;
+        document.querySelector("ytd-feed-filter-chip-bar-renderer").addEventListener("click",()=>chipClicks++);
+    });
+    await p.focusMode(true);
+    await p.view("yt-home");
+    const panel=p.locator(".ay-workspace");
+    await panel.locator(".ay-scope").filter({hasText:"Music"}).press("Enter");
+    await panel.locator(".ay-next").press("Enter");
+    const primary=panel.locator(".ay-primary");
+    assert.equal(await primary.getAttribute("href"),yt+"/watch?v=lesson2");
+    const feed=p.locator("#contents");
+    for (let i=0;i<3;i++) {
+        await feed.evaluate((list,i)=>{
+            const card = document.createElement("ytd-rich-item-renderer");
+            const heading = document.createElement("h3");
+            const link = document.createElement("a");
+            link.href="/watch?v=incoming"+i;
+            link.textContent="C++ playlist "+i;
+            heading.append(link);
+            card.append(document.createElement("img"),heading);
+            list.append(card);
+        },i);
+        await panel.locator(".ay-scope").filter({hasText:"Programming"}).getByText((3+i)+" loaded").waitFor();
+        assert.equal(await primary.getAttribute("href"),yt+"/watch?v=lesson2");
+        assert.equal(await panel.locator(".ay-count").textContent(),"5 loaded");
+    }
+    await feed.locator("h3 a").nth(2).evaluate(a=>{a.href="/watch?v=replaced";a.textContent="New book";});
+    await panel.locator(".ay-count").filter({hasText:"4 loaded"}).waitFor();
+    assert.equal(await primary.getAttribute("href"),yt+"/watch?v=lesson0");
+    await panel.locator(".ay-scope").filter({hasText:"Programming"}).press("Enter");
+    await panel.locator(".ay-collection").filter({hasText:"C++"}).getByRole("button").press("Enter");
+    assert.equal(await primary.getAttribute("href"),yt+"/watch?v=incoming0");
+    // The image can finish long after the card is inserted. Use distinct
+    // dimensions so a stale preview from the previous card cannot pass.
+    const previews=panel.locator(".ay-preview canvas");
+    assert.equal(await previews.count(),0);
+    for (let i=0;i<3;i++) {
+        if (i) await panel.locator(".ay-next").press("Enter");
+        const width=360+i;
+        await feed.locator("ytd-rich-item-renderer").filter({hasText:"C++ playlist "+i}).locator("img")
+            .evaluate((img,width)=>{
+                const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="200"><rect width="100%" height="100%" fill="navy"/></svg>';
+                img.src="data:image/svg+xml,"+encodeURIComponent(svg);
+            },width);
+        await panel.locator('.ay-preview canvas[width="'+width+'"]').waitFor({state:"attached"});
+        assert.equal(await primary.getAttribute("href"),yt+"/watch?v=incoming"+i);
+    }
+    assert.equal(await panel.count(),1);
+    assert.equal(await p.evaluate(()=>chipClicks),0);
+    assert.equal(p.url(),yt+"/");
+});
+
+test("YouTube folded Home loads source-less thumbnails for the current page and restores native layout",async t=>{
+    const lazy = richHome.replaceAll(/<img [^>]+>/g,
+        '<yt-thumbnail-view-model><div style="transform:translateY(-50%)"><img class="ytCoreImageHost" alt=""></div></yt-thumbnail-view-model>');
+    const p = await open(t,yt+"/",centerPage(lazy));
+    const feed=p.locator("#contents");
+    await feed.evaluate(list=>list.innerHTML+=list.innerHTML);
+    await p.focusMode(true);
+    await p.view("yt-home");
+    // YouTube supplies no src until its own observer sees the thumbnail.
+    // Install the observer only once the original grid is fully folded.
+    assert.equal(await feed.evaluate(n=>n.offsetHeight),0);
+    await p.evaluate(html=>{
+        const template=document.createElement("template");
+        template.innerHTML=html;
+        const observer=new IntersectionObserver(entries=>{
+            for (const entry of entries) if (entry.isIntersecting && entry.intersectionRect.height>0) {
+                entry.target.src=template.content.firstChild.src;
+                observer.unobserve(entry.target);
+            }
+        });
+        document.querySelectorAll("#contents img").forEach(img=>observer.observe(img));
+    },historyArtwork(2));
+    const shell=p.locator(".ay-workspace");
+    await shell.locator(".ay-preview canvas").waitFor();
+    await p.waitForFunction(()=>document.querySelectorAll(".ay-rows canvas").length===18);
+    assert.equal(await feed.locator("img[src]").count(),18);
+    assert.equal(await feed.locator("[data-asterick-thumbnail]").count(),0);
+    assert.equal(await p.evaluate(()=>scrollY),0);
+    await shell.getByText("More items",{exact:true}).click();
+    await p.waitForFunction(()=>document.querySelectorAll(".ay-rows canvas").length===6);
+    assert.equal(await feed.locator("img[src]").count(),24);
+    await shell.locator(".ay-scope").filter({hasText:"Music"}).click();
+    await shell.locator(".ay-collection canvas").first().waitFor();
+    await feed.locator("img").first().evaluate(img=>img.replaceWith(new Image()));
+    await feed.locator("[data-asterick-thumbnail]").waitFor({state:"attached"});
+    await shell.locator(".ay-feed").click();
+    assert.equal(await feed.locator("[data-asterick-thumbnail]").count(),0);
+    await shell.locator(".ay-feed").click();
+    await feed.locator("[data-asterick-thumbnail]").waitFor({state:"attached"});
+    await p.focusMode(false);
+    await p.view(null);
+    assert.equal(await p.locator("[data-asterick-thumbnail],[data-asterick-source]").count(),0);
+});
+
+test("YouTube previews fit the native Search row and follow the channel header",async t=>{
+    const card = '<ytd-video-renderer><ytd-thumbnail>'+historyArtwork(1)+
+        '<ytd-thumbnail-overlay-time-status-renderer>15:2915:29</ytd-thumbnail-overlay-time-status-renderer></ytd-thumbnail>'+
+        '<h3><a href="/watch?v=field">Field notes</a></h3></ytd-video-renderer>';
+    const results = '<ytd-search style="display:flex;justify-content:center;overflow:auto"><div id="container" style="min-width:95%">'+card+'</div></ytd-search>';
+    const p = await open(t,yt+"/results?search_query=field",centerPage(results));
+    await p.focusMode(true);
+    await p.view("yt-search");
+    const preview=p.locator(".ay-preview canvas");
+    await preview.waitFor();
+    assert.equal(await p.locator(".ay-preview .ay-time").textContent(),"15:29");
+    assert.ok(await p.locator(".ay-workspace").evaluate(n=>n.getBoundingClientRect().left>=0 &&
+        n.getBoundingClientRect().right<=innerWidth && n.getBoundingClientRect().bottom<=n.nextElementSibling.getBoundingClientRect().top));
+    await p.evaluate(card=>{
+        history.pushState({},"","/@field/videos");
+        document.querySelector("ytd-page-manager").innerHTML='<ytd-browse><div id="header" style="height:240px"><yt-page-header-renderer></yt-page-header-renderer></div>'+card+'</ytd-browse>';
+    },card);
+    await p.view("yt-channel");
+    await preview.waitFor();
+    assert.ok(await preview.evaluate(n=>n.getBoundingClientRect().top>=document.querySelector("#header").getBoundingClientRect().bottom));
+});
+
 test("YouTube History scroll stays in the workspace and native mode is reversible",async t=>{
     const p = await openHistory(t);
     await p.locator("#primary #contents").first().evaluate((list,html)=>list.insertAdjacentHTML("beforeend",html),

@@ -135,6 +135,8 @@
         if (!old) return;
         const active = old.shell.contains(document.activeElement);
         old.abort.abort();
+        old.topicResize?.disconnect();
+        clearThumbnails(old);
         old.releaseSource?.();
         old.progressObserver?.disconnect();
         old.clearOptions?.();
@@ -158,7 +160,9 @@
                     shell.setAttribute("aria-label","Calm Focus · "+names[kind]);
                     current = {root,kind,type,video:data.video,shell,abort:new AbortController(),
                         options:videoOptions(),undo:mark(root,"view",type),gate:mark(document.documentElement,"calm",type)};
-                    if (kind === "shorts") root.before(shell);
+                    const channelHeader = kind === "channel" && root.querySelector(":scope > #header");
+                    if (channelHeader) channelHeader.after(shell);
+                    else if (kind === "shorts") root.before(shell);
                     else if (kind !== "watch") root.prepend(shell);
                 }
                 reason = "";
@@ -242,7 +246,8 @@
             }
             window.addEventListener("resize",queue,options);
             window.navigation?.addEventListener("currententrychange",invalidate,options);
-            window.addEventListener("load", e=>{
+            // Image load events stop at Document, even in the capture phase.
+            document.addEventListener("load", e=>{
                 if (e.target.matches?.("img") && e.target.closest(cards+",ytm-shorts-lockup-view-model")) queue();
             },options);
             observer = new MutationObserver(changed);
@@ -320,6 +325,8 @@
     }
     function minimal(view) {
         if (view.mode === "native") return;
+        view.topicResize?.disconnect();
+        clearThumbnails(view);
         view.releaseSource?.();
         view.shell.removeAttribute("data-native");
         view.nativeOpen = false;
@@ -349,14 +356,18 @@
         const link = node.querySelector("a#video-title[href],h3 a[href],a.yt-lockup-metadata-view-model__title[href],a#playlist-title[href],a#main-link[href],a[href^='/shorts/']");
         const type = destination(link);
         if (!type || link.closest(excluded)) return;
-        const title = label(link.querySelector("#channel-title,#video-title") || link) || link.getAttribute("title")?.trim() ||
+        const title = label(link.querySelector("#channel-title #text,#channel-title,#video-title") || link) || link.getAttribute("title")?.trim() ||
             (type === "Short" && label(node.querySelector("h3")));
         if (!title) return;
-        const by = label(node.querySelector("ytd-channel-name,#channel-name,#byline,.yt-content-metadata-view-model__metadata-row,.ytContentMetadataViewModelMetadataRow"));
+        const by = type === "Channel" ? "" : label(node.querySelector("ytd-channel-name #text") ||
+            node.querySelector("ytd-channel-name,#channel-name,#byline,.yt-content-metadata-view-model__metadata-row,.ytContentMetadataViewModelMetadataRow"));
         const meta = label(node.querySelector("#metadata-line,#video-count,.yt-content-metadata-view-model__metadata-row + .yt-content-metadata-view-model__metadata-row"));
         const badge = label(node.querySelector("ytd-badge-supported-renderer,yt-badge-shape,#privacy-stats"));
-        const image = node.querySelector("ytd-thumbnail img,yt-thumbnail-view-model img,a#thumbnail img,.ytCoreImageHost img") || node.querySelector("img");
-        const duration = label(node.querySelector("ytd-thumbnail-overlay-time-status-renderer,.yt-badge-shape__text"));
+        const image = node.querySelector("ytd-thumbnail img,yt-thumbnail-view-model img,a#thumbnail img,yt-collection-thumbnail-view-model img,ytm-shorts-lockup-view-model img") ||
+            all(node,"img").find(img=>type === "Channel" || !img.closest("yt-avatar-shape,yt-avatar-stack-view-model,#avatar,#channel-thumbnail,ytd-channel-name"));
+        // Some renderers repeat the same timestamp for accessibility.
+        const duration = label(node.querySelector("ytd-thumbnail-overlay-time-status-renderer #text,.yt-badge-shape__text,.ytBadgeShapeText") ||
+            node.querySelector("ytd-thumbnail-overlay-time-status-renderer")).replace(/^(\d+(?::\d{2}){1,2})\s*\1$/,"$1");
         const group = node.closest("ytd-shelf-renderer,ytd-item-section-renderer,ytd-rich-shelf-renderer");
         const section = group && label(group.querySelector(":scope > h2,:scope > #header #title,:scope > #header h2,:scope > ytd-item-section-header-renderer #title"));
         const progress = node.querySelector("ytd-thumbnail-overlay-resume-playback-renderer #progress,#progress[role=progressbar]");
@@ -366,6 +377,37 @@
         return {node,link,title,type,by,meta,badge,image,duration,scope,position,href:link.href,
             progress:/^(\d{1,2}(\.\d+)?|100)%$/.test(percent) ? percent : "",
             src:image?.complete && image.naturalWidth > 2 ? image.currentSrc : ""};
+    }
+    // A native image may have no URL until YouTube's intersection observer
+    // sees it. Only expose the image boxes needed by the current results
+    // page and preview. Never scroll or activate a card, or invent a URL.
+    const missingImages = new WeakMap();
+    function clearThumbnails(view) {
+        view.pendingImages?.forEach(release=>release());
+    }
+    function syncThumbnails(view) {
+        if (view.nativeOpen) return clearThumbnails(view);
+        const pending = view.pendingImages ||= new Map();
+        const wanted = new Set(all(view.shell,".ay-missing").map(el=>missingImages.get(el)).filter(Boolean));
+        pending.forEach((release,img)=>{ if (!wanted.has(img)) release(); });
+        for (const img of wanted) {
+            if (pending.has(img) || !img.isConnected || view.expiredImages?.has(img)) continue;
+            // The modern thumbnail crops via a transformed wrapper which
+            // would otherwise keep a fixed image trapped below the fold.
+            const wrapper = img.parentElement;
+            const target = wrapper.matches("yt-thumbnail-view-model > div,yt-img-shadow") && wrapper.childElementCount===1 ? wrapper : img;
+            const undo = mark(target,"thumbnail","pending");
+            const release = ()=>{
+                clearTimeout(timeout);
+                undo();
+                pending.delete(img);
+            };
+            const timeout = setTimeout(()=>{
+                (view.expiredImages ||= new WeakSet()).add(img);
+                release();
+            },8000);
+            pending.set(img,release);
+        }
     }
     function artwork(item,large) {
         const box = element("div","art");
@@ -378,7 +420,12 @@
             canvas.getContext("2d")?.drawImage(item.image,0,0,canvas.width,canvas.height);
             canvas.setAttribute("aria-hidden","true");
             box.append(canvas);
-        } else box.append(element("span","missing",item.type));
+        } else {
+            const missing = element("span","missing");
+            missing.setAttribute("aria-hidden","true");
+            if (item.image) missingImages.set(missing,item.image);
+            box.append(missing);
+        }
         if (item.duration) box.append(element("span","time",item.duration));
         return box;
     }
@@ -522,7 +569,7 @@
             const strip = element("span","strip");
             strip.setAttribute("aria-hidden","true");
             for (const item of items.slice(start,Math.min(i+1,start+4))) {
-                if (item.src) strip.append(artwork(item,false));
+                if (item.image) strip.append(artwork(item,false));
             }
             summary.append(strip);
             const list = element("ol","short-list");
@@ -598,6 +645,7 @@
         view.nativeOpen = open;
         view.shell.toggleAttribute("data-native",open);
         view.feed.textContent = open ? "Back to Calm Focus" : "Original layout";
+        syncThumbnails(view);
         if (open) view.releaseSource?.();
         focus(view.feed);
         if (!open) syncSource(view);
@@ -608,8 +656,8 @@
     // Only use labels found on this feed. Topic matches are local filters.
     // The actual YouTube chips retain ownership of network-backed filtering.
     const subjects = [
-        ["Programming",/\b(programming|coding|javascript|typescript|python|java|c\+\+|html|css|react js|dsa|leetcode|algorithms?|data structures?|vs code|sql|node\.js)\b/i],
-        ["Music",/\b(music|song|songs|lyrics?|soundtrack|lofi|lo-fi|remix|album|concert|acoustic|playlist|jukebox|singer)\b|संगीत|गाना/i],
+        ["Programming",/\b(programming|coding|javascript|typescript|python|java|html|css|react js|dsa|leetcode|algorithms?|data structures?|vs code|sql|node\.js)\b|\bc\+\+(?!\w)/i],
+        ["Music",/\b(music|songs?|lyrics?|soundtracks?|lofi|lo-fi|remix|album|concert|acoustic|jukebox|singer)\b|संगीत|गाना/i],
         ["Podcasts",/\b(podcast|podcasts|interview)\b/i],
         ["Football",/\b(football|soccer|premier league|champions league|fifa|la liga|uefa)\b|फुटबॉल/i],
         ["Cricket",/\b(cricket|ipl|t20|odi|wicket|icc)\b|क्रिकेट/i],
@@ -625,7 +673,9 @@
     function feedTopics(root) {
         const chips = all(root,"ytd-feed-filter-chip-bar-renderer :is(yt-chip-cloud-chip-renderer,yt-chip-view-model,[role=tab]),"+
             "yt-chip-cloud-renderer yt-chip-cloud-chip-renderer");
-        return [...new Set(chips.filter(visible).map(label).filter(s=>s.length>2 && s.length<=48 && !/^(all|custom feed)$/i.test(s)))];
+        // The native strip is collapsed while local topics are shown.
+        return [...new Set(chips.filter(chip=>!chip.closest(unavailable)).map(label)
+            .filter(s=>s.length>2 && s.length<=48 && !/^(all|custom feed)$/i.test(s)))];
     }
     function groupFeed(items,topics) {
         const categories = new Map();
@@ -666,6 +716,7 @@
         }
         if (view.mode !== "browse") createBrowser(view);
         view.refreshTools?.();
+        if (view.nativeTopics) view.nativeTopics.hidden = !view.root.querySelector("ytd-feed-filter-chip-bar-renderer");
         const topics = isExplorer(view.kind) ? feedTopics(view.root) : [];
         const topicKey = JSON.stringify(topics);
         if (view.topicKey === topicKey && view.items && items.length === view.items.length && items.every((item,i)=>
@@ -686,6 +737,55 @@
             view.status.textContent = "";
         }
         renderList(view);
+    }
+    function topicRow(view,bar) {
+        const {scopeList,filters} = view;
+        const track = element("div","topics");
+        const previous = button("‹",()=>page(-1),"topic-arrow");
+        const next = button("›",()=>page(1),"topic-arrow");
+        previous.setAttribute("aria-label","Previous topics");
+        next.setAttribute("aria-label","More topics");
+        const rtl = ()=>getComputedStyle(filters).direction === "rtl";
+        function page(step) {
+            filters.scrollBy({left:step*(rtl() ? -1 : 1)*Math.max(1,filters.clientWidth-48),behavior:"instant"});
+        }
+        function update() {
+            const remaining = filters.scrollWidth-filters.clientWidth;
+            const offset = Math.abs(filters.scrollLeft);
+            previous.disabled = offset <= 1;
+            next.disabled = offset >= remaining-1;
+        }
+        filters.onscroll = update;
+        // A count or the selection tick can widen the focused chip after
+        // a refresh. Only scroll the strip, never the YouTube page.
+        filters.addEventListener("focusin",e=>{
+            const chip = e.target.getBoundingClientRect();
+            const box = filters.getBoundingClientRect();
+            const delta = Math.min(0,chip.left-box.left-6) || Math.max(0,chip.right-box.right+6);
+            if (delta) filters.scrollBy({left:delta,behavior:"instant"});
+        });
+        filters.onkeydown = e=>{
+            if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+            const index = [...filters.children].indexOf(e.target);
+            if (index<0) return;
+            const step = rtl() ? -1 : 1;
+            const last = filters.childElementCount-1;
+            const target = {Home:0,End:last,ArrowLeft:index-step,ArrowRight:index+step}[e.key];
+            if (typeof target !== "number") return;
+            e.preventDefault();
+            filters.children[Math.max(0,Math.min(target,last))].focus();
+        };
+        track.append(previous,filters,next);
+        scopeList.append(track);
+        view.topicResize = new ResizeObserver(update);
+        view.topicResize.observe(filters);
+        view.updateTopics = update;
+        view.nativeTopics = button("YouTube filters",()=>{
+            const strip = view.root.querySelector("ytd-feed-filter-chip-bar-renderer");
+            if (strip) sourceMode(view,true,strip.querySelector('[role=tab],button,a[href],[tabindex="0"]') || strip);
+        },"native-topics");
+        view.nativeTopics.title = "Show the original YouTube topic filters";
+        bar.insertBefore(view.nativeTopics,view.feed);
     }
     function createBrowser(view) {
         view.mode = "browse";
@@ -727,7 +827,7 @@
         feed.title = "Switch layouts on this page without changing your saved preference";
         bar.insertBefore(feed,bar.lastChild);
         if (isExplorer(view.kind)) {
-            view.scopeList.insertBefore(element("p","hint","From titles, channels and shelves"),view.filters);
+            topicRow(view,bar);
             view.switchList = button("List videos",()=>{
                 view.flat = !view.flat;
                 view.page = 0;
@@ -754,6 +854,7 @@
         ["Programming",[
             ["JavaScript",/\b(javascript|typescript|react|node\.js)\b/i],
             ["Java",/\bjava\b/i],["Python",/\bpython\b/i],
+            ["C++",/\bc\+\+(?!\w)/i],
             ["Data structures",/\b(data structures?|dsa|algorithms?)\b/i],
             ["Web development",/\b(html|css|web development)\b/i]
         ]],
@@ -795,7 +896,7 @@
             const group = sections.get(name);
             const li = element("li","collection");
             const pick = button("",()=>activate(name,true),"pick");
-            const cover = group.find(item=>item.src);
+            const cover = group.find(item=>item.src) || group.find(item=>item.image);
             if (cover) pick.append(artwork(cover,false));
             pick.append(element("strong","collection-title",name),element("span","collection-size",group.length+" loaded"));
             li.append(pick);
@@ -824,6 +925,8 @@
         const index = [...rows.querySelectorAll("button,a,summary")].indexOf(focused);
         const source = view.rowSources?.get(focused);
         const activeScope = [...filters.children].indexOf(focused);
+        const focusedName = activeScope >= 0 && focused.querySelector(".ay-scope-title")?.textContent;
+        const offset = filters.scrollLeft;
         const allLabel = {history:"All dates",library:"All playlists",playlist:"All items",search:"All results",subscriptions:"All creators"}[kind] || "All videos";
         const fragment = document.createDocumentFragment();
         for (const [name,count] of scopes) {
@@ -837,12 +940,22 @@
                 renderList(view,true);
                 focus(filters.querySelector('[aria-pressed=true]'));
             },"scope");
-            entry.append(element("span","scope-title",name || allLabel),element("small","sub",count+" loaded"));
+            const total = element("small","sub",isExplorer(kind) ? String(count) : count+" loaded");
+            if (isExplorer(kind)) total.append(element("span","sr"," loaded"));
+            entry.append(element("span","scope-title",name || allLabel),total);
+            if (isExplorer(kind)) entry.title = (name || allLabel)+" · "+count+" loaded";
             entry.setAttribute("aria-pressed",String(view.scope === name));
             fragment.append(entry);
         }
         filters.replaceChildren(fragment);
-        if (activeScope >= 0) focus(filters.children[activeScope] || filters.firstElementChild);
+        if (isExplorer(kind)) {
+            filters.scrollLeft = offset;
+            if (activeScope>=0) {
+                const same = [...filters.children].find(btn=>btn.firstElementChild.textContent===focusedName);
+                focus(same || filters.querySelector('[aria-pressed=true]'));
+            }
+            view.updateTopics();
+        } else if (activeScope >= 0) focus(filters.children[activeScope] || filters.firstElementChild);
         const query = view.search.value.trim().toLocaleLowerCase();
         const matches = items.filter(i=>(!view.format || i.type === view.format) &&
             (!view.scope || (view.categories ? view.categories.get(i).has(view.scope) : i.scope === view.scope)) && (!query ||
@@ -905,6 +1018,7 @@
             view.shell.removeAttribute("data-detail");
             view.detail.replaceChildren(element("p","sub","No matching loaded items. Clear the filter or choose another group."));
             view.path.textContent = names[kind];
+            clearThumbnails(view);
         } else {
             const initial = kind === "history" ? Math.max(0,pageItems.findIndex(i=>i.type !== "Short")) : 0;
             select(view,previous >= start && previous < start+pageSize ? previous : start+initial,false);
@@ -943,6 +1057,7 @@
         const title = element("h3","headline",item.title);
         title.dir = "auto";
         detail.replaceChildren(back,artwork(item,true),title);
+        syncThumbnails(view);
         const meta = [item.by,item.meta,item.badge].filter(Boolean);
         if (meta.length) detail.append(element("p","meta",meta.join("  ·  ")));
         if (item.progress) {
