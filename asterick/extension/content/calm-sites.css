@@ -189,9 +189,8 @@ html[data-asterick-calm^=yt-] {
         }
     }
     & [data-asterick-view=yt-watch] {
-        background-color: #241d29;
-        & :is(ytd-watch-metadata,#info:not(ytd-player *,#movie_player *),ytd-comments,#related) {
-            color: var(--cf-ink); background-color: var(--cf-paper); border-radius: 16px;
+        & :is(ytd-watch-metadata,ytd-comments,#related) {
+            border-radius: 16px;
             box-sizing: border-box; padding: 16px; margin-block: 16px;
         }
         & :is(ytd-watch-metadata,#info) h1 { font-size: max(20px,1.3rem); line-height: 1.4; }

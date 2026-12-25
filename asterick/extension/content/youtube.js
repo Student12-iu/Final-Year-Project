@@ -69,6 +69,7 @@
     const excluded = "ytd-ad-slot-renderer,ytd-promoted-video-renderer,ytd-display-ad-renderer,[data-ad],[data-sponsored],ytd-player,ytd-live-chat-frame,[contenteditable],[hidden],[inert],[aria-hidden=true],"+own;
     let current, controller, observer, timer, frame, notify, turnOff, reason = "";
     let selections = new WeakMap();
+    const outdatedHistory = new WeakSet();
     function detect() {
         const path = location.pathname;
         let kind = kinds.get(path);
@@ -102,9 +103,17 @@
         if (kind === "home" && root.matches("[page-subtype]:not([page-subtype=home])")) return;
         if (kind === "channel" && !root.querySelector("yt-page-header-renderer,ytd-c4-tabbed-header-renderer,ytd-channel-header-renderer")) return;
         if (kind === "playlist" && (!params.has("list") || !root.querySelector("ytd-playlist-video-list-renderer"))) return;
-        if (kind === "history" && !root.matches("[page-subtype=history]") && !root.querySelector("ytd-item-section-renderer h2")) return;
+        if (kind === "history") {
+            if (root.hasAttribute("page-subtype") ? !root.matches("[page-subtype=history]") :
+                !root.querySelector("ytd-item-section-renderer h2,ytd-browse-feed-actions-renderer")) return;
+            if (all(root,"ytd-message-renderer,ytd-background-promo-renderer,ytd-sign-in-promo-renderer")
+                .some(n=>visible(n) && !n.closest(cards))) {
+                reason = "History message · original layout kept";
+                return;
+            }
+        }
         if (kind === "post") return root.querySelector("ytd-backstage-post-renderer,ytd-post-renderer") && {root,kind};
-        const list = root.querySelectorAll(cards);
+        const list = root.querySelectorAll(kind === "history" ? cards+",ytm-shorts-lockup-view-model" : cards);
         if (!list.length) {
             const prompt = kind === "home" && root.matches("[page-subtype=home]") &&
                 visible(root.querySelector("ytd-rich-grid-renderer ytd-feed-nudge-renderer h2 #title")) &&
@@ -123,6 +132,7 @@
         if (!old) return;
         const active = old.shell.contains(document.activeElement);
         old.abort.abort();
+        old.progressObserver?.disconnect();
         old.clearOptions?.();
         old.shell.remove();
         old.undo();
@@ -144,11 +154,8 @@
                     shell.setAttribute("aria-label","Calm Focus · "+names[kind]);
                     current = {root,kind,type,video:data.video,shell,abort:new AbortController(),
                         options:videoOptions(),undo:mark(root,"view",type),gate:mark(document.documentElement,"calm",type)};
-                    const target = kind === "watch" && root.querySelector("#secondary-inner,#secondary");
-                    if (target) target.prepend(shell);
-                    else if (kind === "watch") root.querySelector("ytd-watch-metadata,#info").after(shell);
-                    else if (kind !== "shorts") root.prepend(shell);
-                    else root.before(shell);
+                    if (kind === "shorts") root.before(shell);
+                    else if (kind !== "watch") root.prepend(shell);
                 }
                 reason = "";
                 current.clearOptions = current.options(current);
@@ -178,8 +185,8 @@
     function changed(records) {
         for (const record of records) {
             const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
-            if (!el || el.closest(ignore)) continue;
-            if (record.type === "characterData" && !el.closest("h2,h3,#video-title,#metadata-line,yt-formatted-string")) continue;
+            if (!el || el.closest(ignore+",ytd-transcript-segment-list-renderer")) continue;
+            if (record.type === "characterData" && !el.closest("h2,h3,#video-title,#metadata-line,yt-formatted-string,#description,#description-inline-expander,ytd-item-section-header-renderer,ytd-thumbnail-overlay-time-status-renderer")) continue;
             if (record.type === "childList" && [...record.addedNodes,...record.removedNodes].every(n=>n.matches?.(own+",#asterick-host"))) continue;
             queue();
             return;
@@ -208,17 +215,29 @@
             notify = callback;
             turnOff = off;
             if (!desktop) { reason = "Original layout kept in this YouTube app"; return; }
-            for (const event of ["pageshow","popstate","hashchange","fullscreenchange","yt-navigate-finish",
+            for (const event of ["pageshow","popstate","hashchange","fullscreenchange","yt-navigate-finish","loadedmetadata",
                 "enterpictureinpicture","leavepictureinpicture","asterick:page-scan-complete"]) window.addEventListener(event,queue,options);
             window.addEventListener("pagehide",invalidate,options);
+            for (const event of ["yt-navigate-start","yt-account-changed","yt-auth-user-changed"]) {
+                window.addEventListener(event,()=>{
+                    if (current?.kind !== "history") return;
+                    if (event !== "yt-navigate-start") {
+                        for (const item of current.items || []) outdatedHistory.add(item.node);
+                    }
+                    dispose();
+                    reason = "Checking the current YouTube page";
+                    notify();
+                },options);
+            }
+            window.addEventListener("resize",()=>{ if (current?.kind === "watch") queue(); },options);
             window.navigation?.addEventListener("currententrychange",invalidate,options);
             window.addEventListener("load", e=>{
-                if (e.target.matches?.("img") && e.target.closest(cards)) queue();
+                if (e.target.matches?.("img") && e.target.closest(cards+",ytm-shorts-lockup-view-model")) queue();
             },options);
             observer = new MutationObserver(changed);
             observer.observe(document.documentElement,{subtree:true,childList:true,characterData:true,
                 attributeFilter:["hidden","inert","aria-hidden","href","page-subtype","video-id","theater","fullscreen",
-                    "miniplayer","active","is-active","is-shorts","open","is-casting","aria-valuenow","selected"]});
+                    "miniplayer","active","is-active","is-shorts","open","is-casting","aria-valuenow","selected","expanded","is-expanded","visibility"]});
             reconcile();
         }
     };
@@ -314,7 +333,8 @@
         const link = node.querySelector("a#video-title[href],h3 a[href],a.yt-lockup-metadata-view-model__title[href],a#playlist-title[href],a#main-link[href],a[href^='/shorts/']");
         const type = destination(link);
         if (!type || link.closest(excluded)) return;
-        const title = label(link.querySelector("#channel-title,#video-title") || link) || link.getAttribute("title")?.trim();
+        const title = label(link.querySelector("#channel-title,#video-title") || link) || link.getAttribute("title")?.trim() ||
+            (kind === "history" && type === "Short" && label(node.querySelector("h3")));
         if (!title) return;
         const by = label(node.querySelector("ytd-channel-name,#channel-name,.yt-content-metadata-view-model__metadata-row"));
         const meta = label(node.querySelector("#metadata-line,#video-count,.yt-content-metadata-view-model__metadata-row + .yt-content-metadata-view-model__metadata-row"));
@@ -350,7 +370,7 @@
         const a = element("a",cls,text);
         a.href = item.href;
         const verify = e => {
-            if (!item.link.isConnected || item.link.href !== a.href || !destination(item.link)) {
+            if (!a.isConnected || !item.link.isConnected || item.link.href !== a.href || !destination(item.link)) {
                 e.preventDefault();
                 queue();
             }
@@ -358,11 +378,167 @@
         a.onclick = a.onauxclick = verify;
         return a;
     }
+    // A History card is one occurrence, not one video ID. Keep the native
+    // URL and date caption, including YouTube's time zone and language.
+    function historyCard(item) {
+        const {node,link,type} = item;
+        if (outdatedHistory.has(node) || !["Video","Short"].includes(type) || !visible(link) ||
+            node.closest("#secondary,ytd-watch-next-secondary-results-renderer,ytd-browse-feed-actions-renderer")) return;
+        const group = node.closest("ytd-item-section-renderer");
+        if (!group && !node.closest("ytd-section-list-renderer")) return;
+        const heading = group?.querySelector(":scope > h2,:scope > #header #title,:scope > #header h2,"+
+            ":scope > ytd-item-section-header-renderer #title,:scope > #header yt-section-header-view-model h2");
+        item.scope = visible(heading) ? label(heading) : "";
+        const bar = node.querySelector("ytd-thumbnail-overlay-resume-playback-renderer #progress,"+
+            "#progress[role=progressbar],.ytThumbnailOverlayProgressBarHostWatchedProgressBar");
+        let value = NaN;
+        if (bar && !bar.closest(excluded)) {
+            if (bar.hasAttribute("aria-valuenow")) {
+                const min = Number(bar.getAttribute("aria-valuemin") ?? 0);
+                const max = Number(bar.getAttribute("aria-valuemax") ?? 100);
+                const now = bar.getAttribute("aria-valuenow").trim();
+                if (now && max > min) value = 100*(Number(now)-min)/(max-min);
+            } else if (bar.style.width.endsWith("%")) value = parseFloat(bar.style.width);
+        }
+        item.bar = bar;
+        item.menu = all(node,"ytd-menu-renderer button,button[aria-haspopup=menu]").find(visible);
+        item.progress = value >= 0 && value <= 100 ? Number(value.toFixed(2))+"%" : "";
+        const url = new URL(link.href);
+        const raw = url.searchParams.get("t") ?? url.searchParams.get("start");
+        const elapsed = /^\d+s?$/.test(raw) ? parseInt(raw,10) : 0;
+        const duration = /^(?:\d+:)?\d{1,2}:[0-5]\d$/.test(item.duration)
+            ? item.duration.split(":").reduce((n,x)=>n*60+Number(x),0) : 0;
+        // A painted percentage alone never supplies a timestamp. Only trust a
+        // matching native watch destination and consistent progress evidence.
+        if (url.pathname === "/watch" && elapsed > 0 && elapsed < duration &&
+            value > 0 && value < 100 && Math.abs(100*elapsed/duration-value) <= 1 &&
+            url.searchParams.getAll("t").length+url.searchParams.getAll("start").length === 1) {
+            item.elapsed = elapsed;
+            item.remaining = duration-elapsed;
+            const zero = all(node,"a[href]").find(a=>{
+                if (!visible(a) || destination(a) !== "Video") return false;
+                const other = new URL(a.href);
+                return other.pathname === "/watch" && ["v","list","index"].every(k=>other.searchParams.get(k) === url.searchParams.get(k)) &&
+                    /^(0s?)$/.test(other.searchParams.get("t") ?? other.searchParams.get("start"));
+            });
+            if (zero) {
+                item.zero = zero;
+                item.zeroHref = zero.href;
+            }
+        }
+        return item;
+    }
+
+    function historyTools(view,bar,tools) {
+        view.progressObserver = new MutationObserver(queue);
+        view.openShorts = new WeakSet();
+        view.rowSources = new WeakMap();
+        view.format = "";
+        view.search.placeholder = "Find in loaded history";
+        view.search.setAttribute("aria-label",view.search.placeholder);
+        view.search.autocomplete = "off";
+        view.search.spellcheck = false;
+        const formats = element("div","formats");
+        formats.setAttribute("role","group");
+        formats.setAttribute("aria-label","History type");
+        for (const [key,name] of [["","All"],["Video","Videos"],["Short","Shorts"]]) {
+            const choice = button(name,()=>{
+                view.format = key;
+                view.page = 0;
+                view.selected = null;
+                for (const child of formats.children) child.setAttribute("aria-pressed",String(child === choice));
+                renderList(view,true);
+            },"format");
+            choice.setAttribute("aria-pressed",String(!key));
+            formats.append(choice);
+        }
+        tools.after(formats);
+        // Do not copy the site's query or activate any account action.
+        const shortcuts = [
+            ["YouTube history search","ytd-browse-feed-actions-renderer input:not([type=hidden]),ytd-history-search-renderer input"],
+            ["History controls","ytd-browse-feed-actions-renderer button,ytd-browse-feed-actions-renderer a[href]"]
+        ];
+        view.refreshTools = ()=>{
+            for (const entry of shortcuts) {
+                const [name,selector] = entry;
+                const target = all(view.root,selector).find(n=>visible(n) && !n.disabled);
+                if (!target && entry[2]) {
+                    if (document.activeElement === entry[2]) focus(view.search);
+                    entry[2].remove();
+                    entry[2] = null;
+                } else if (target && !entry[2]) {
+                    const btn = button(name,()=>{
+                        const control = all(view.root,selector).find(n=>visible(n) && !n.disabled);
+                        if (control) jump(control);
+                    },"native");
+                    entry[2] = btn;
+                    bar.insertBefore(btn,bar.lastChild);
+                }
+            }
+        };
+    }
+
+    function historyRows(view,items,entries) {
+        const grouped = document.createDocumentFragment();
+        const rows = [...entries.children];
+        let previous;
+        for (let i=0; i<items.length; i++) {
+            const first = items[i];
+            if (!view.scope && first.scope && first.scope !== previous) {
+                const heading = element("li","date");
+                heading.append(element("h4","date-label",first.scope));
+                grouped.append(heading);
+            }
+            previous = first.scope;
+            if (first.type !== "Short") {
+                grouped.append(rows[i]);
+                continue;
+            }
+            const start = i;
+            while (items[i+1]?.type === "Short" && items[i+1].scope === first.scope &&
+                items[i+1].order === items[i].order+1) i++;
+            const wrapper = element("li","run");
+            const disclosure = element("details","shorts");
+            const summary = element("summary","summary");
+            view.rowSources.set(summary,first.node);
+            const count = i-start+1;
+            summary.append(element("strong","short-count",count+(count===1 ? " Short" : " Shorts")));
+            const strip = element("span","strip");
+            strip.setAttribute("aria-hidden","true");
+            for (const item of items.slice(start,Math.min(i+1,start+4))) {
+                if (item.src) strip.append(artwork(item,false));
+            }
+            summary.append(strip);
+            const list = element("ol","short-list");
+            list.append(...rows.slice(start,i+1));
+            disclosure.append(summary,list);
+            disclosure.open = view.openShorts.has(first.node);
+            disclosure.ontoggle = ()=>{
+                if (disclosure.open) view.openShorts.add(first.node);
+                else view.openShorts.delete(first.node);
+            };
+            wrapper.append(disclosure);
+            grouped.append(wrapper);
+        }
+        return grouped;
+    }
+
+    function clockLabel(seconds) {
+        const hours = Math.floor(seconds/3600);
+        const minutes = Math.floor(seconds/60)%60;
+        return (hours ? hours+":"+String(minutes).padStart(2,"0") : minutes)+":"+String(seconds%60).padStart(2,"0");
+    }
+
     function browse(view,nodes) {
         const items = [];
         for (const node of nodes) {
             const item = readCard(node,view.kind);
-            if (item) items.push(item);
+            if (!item) continue;
+            if (view.kind === "history") {
+                if (!historyCard(item)) continue;
+                item.order = items.length;
+            }
+            items.push(item);
         }
         if (!items.length) {
             if (view.kind === "home" && view.root.querySelector("ytd-feed-nudge-renderer")) return minimal(view);
@@ -370,10 +546,19 @@
             reason = "No verified results · original layout kept";
             return;
         }
-        if (view.mode === "browse" && items.length === view.items.length && items.every((item,i)=>
-            Object.keys(item).every(k=>item[k] === view.items[i][k]))) return;
         if (view.mode !== "browse") createBrowser(view);
+        view.refreshTools?.();
+        if (view.items && items.length === view.items.length && items.every((item,i)=>
+            Object.keys(item).length === Object.keys(view.items[i]).length &&
+            Object.keys(item).every(k=>item[k] === view.items[i][k]))) return;
         view.items = items;
+        if (view.progressObserver) {
+            view.progressObserver.disconnect();
+            for (const item of items) if (item.bar) view.progressObserver.observe(item.bar,{
+                attributeFilter:["style","aria-valuemin","aria-valuemax"]
+            });
+            view.status.textContent = "";
+        }
         renderList(view);
     }
     function createBrowser(view) {
@@ -417,6 +602,7 @@
             if (first?.link.isConnected) jump(first.link);
         });
         bar.insertBefore(feed,bar.lastChild);
+        if (view.kind === "history") historyTools(view,bar,tools);
         view.shell.replaceChildren(bar,body);
         view.page = 0;
         view.status = element("span","sr");
@@ -432,7 +618,8 @@
         for (const item of items) if (item.scope) scopes.set(item.scope,(scopes.get(item.scope)||0)+1);
         if (!scopes.has(view.scope)) view.scope = "";
         const focused = document.activeElement;
-        const index = [...rows.querySelectorAll("button")].indexOf(focused);
+        const index = [...rows.querySelectorAll("button,a,summary")].indexOf(focused);
+        const source = view.rowSources?.get(focused);
         const activeScope = [...filters.children].indexOf(focused);
         const allLabel = {history:"All dates",library:"All playlists",playlist:"All items",search:"All results",subscriptions:"All creators"}[kind] || "All videos";
         const fragment = document.createDocumentFragment();
@@ -452,7 +639,7 @@
         filters.replaceChildren(fragment);
         if (activeScope >= 0) focus(filters.children[activeScope] || filters.firstElementChild);
         const query = view.search.value.trim().toLocaleLowerCase();
-        const matches = items.filter(i=>(!view.scope || i.scope === view.scope) && (!query ||
+        const matches = items.filter(i=>(!view.format || i.type === view.format) && (!view.scope || i.scope === view.scope) && (!query ||
             (i.title+" "+i.by).toLocaleLowerCase().includes(query)));
         const previous = matches.findIndex(i=>i.node === old?.node && i.href === old?.href);
         if (previous >= 0 && !announce) view.page = Math.floor(previous/pageSize);
@@ -460,21 +647,38 @@
         const start = view.page * pageSize;
         view.count.textContent = matches.length+" loaded"+(matches.length>pageSize ? " · "+(start+1)+"–"+Math.min(start+pageSize,matches.length) : "");
         const entries = document.createDocumentFragment();
-        for (const [n,item] of matches.slice(start,start+pageSize).entries()) {
+        const pageItems = matches.slice(start,start+pageSize);
+        for (const [n,item] of pageItems.entries()) {
             const li = element("li","row");
             const pick = button("",()=>select(view,start+n,true),"pick");
             pick.setAttribute("aria-label","Preview "+item.title);
             const info = element("span","info");
             info.append(element("strong","title",item.title),element("span","sub",[item.by,item.badge].filter(Boolean).join(" · ") || item.type));
+            if (kind === "history") {
+                info.firstChild.dir = "auto";
+                if (item.progress) {
+                    const meter = element("span","meter");
+                    meter.style.setProperty("--ay-watched",item.progress);
+                    meter.setAttribute("aria-hidden","true");
+                    info.append(meter);
+                    pick.setAttribute("aria-label","Preview "+item.title+" · "+item.progress+" watched");
+                }
+            }
             pick.append(artwork(item,false),info);
             li.append(pick,direct(item,"↗","visit"));
+            view.rowSources?.set(pick,item.node);
+            view.rowSources?.set(li.lastChild,item.node);
             li.lastChild.setAttribute("aria-label","Open "+item.title);
             entries.append(li);
         }
         const scroll = rows.scrollTop;
-        rows.replaceChildren(entries);
+        rows.replaceChildren(kind === "history" ? historyRows(view,pageItems,entries) : entries);
         rows.scrollTop = announce ? 0 : scroll;
-        if (index >= 0) focus(rows.children[index]?.firstChild || view.search);
+        if (index >= 0) {
+            const controls = all(rows,"button,a,summary");
+            const same = source && controls.find(el=>el.className === focused.className && view.rowSources.get(el) === source);
+            focus(same || controls[index] || view.search);
+        }
         view.matches = matches;
         view.pager.replaceChildren();
         if (matches.length > pageSize) {
@@ -482,7 +686,7 @@
                 const page = button(delta<0 ? "Earlier items" : "More items",()=>{
                     view.page += delta;
                     renderList(view,true);
-                    focus(rows.firstChild.firstChild);
+                    jump(rows.querySelector("summary,button"));
                 });
                 page.disabled = view.page+delta < 0 || (view.page+delta)*pageSize >= matches.length;
                 view.pager.append(page);
@@ -493,7 +697,10 @@
             view.shell.removeAttribute("data-detail");
             view.detail.replaceChildren(element("p","sub","No matching loaded items. Clear the filter or choose another group."));
             view.path.textContent = names[kind];
-        } else select(view,previous >= start && previous < start+pageSize ? previous : start,false);
+        } else {
+            const initial = kind === "history" ? Math.max(0,pageItems.findIndex(i=>i.type !== "Short")) : 0;
+            select(view,previous >= start && previous < start+pageSize ? previous : start+initial,false);
+        }
         if (announce) view.status.textContent = view.count.textContent;
     }
     function select(view,index,action) {
@@ -509,13 +716,18 @@
             selections.set(view.root,{node:item.node,href:item.href});
         const {rows,detail,shell} = view;
         const local = index%pageSize;
-        for (const [i,row] of [...rows.children].entries()) row.firstChild.setAttribute("aria-pressed",String(i === local));
+        const picks = rows.querySelectorAll(".ay-pick");
+        picks.forEach((pick,i)=>pick.setAttribute("aria-pressed",String(i === local)));
+        const disclosure = picks[local]?.closest("details");
+        if (disclosure && (action || !rows.querySelector(":scope > .ay-row"))) disclosure.open = true;
         const prevFocus = detail.contains(document.activeElement) ? document.activeElement.className : null;
-        view.path.replaceChildren(document.createTextNode(names[view.kind]+"   /   "),
+        const history = view.kind === "history";
+        view.path.replaceChildren(document.createTextNode((history ? "You   /   " : "")+names[view.kind]+"   /   "),
             element("span","accent",view.scope || item.scope || "Loaded items"));
         const back = button("← Back to results",()=>{
             shell.removeAttribute("data-detail");
-            jump(rows.children[local].firstChild);
+            if (disclosure) disclosure.open = true;
+            jump(picks[local]);
         },"back");
         const title = element("h3","headline",item.title);
         title.dir = "auto";
@@ -527,13 +739,29 @@
             progress.max = 100;
             progress.value = parseFloat(item.progress);
             progress.setAttribute("aria-label","Watched");
-            detail.append(progress,element("span","sub",item.progress+" watched"));
+            const watched = history && item.progress === "100%" ? "Completed" : item.progress+" watched";
+            detail.append(progress,element("span","sub",watched));
+        }
+        if (history && item.elapsed) {
+            const times = element("div","times");
+            times.append(element("span","elapsed",clockLabel(item.elapsed)+" / "+item.duration),
+                element("span","remaining",clockLabel(item.remaining)+" left"));
+            detail.append(times);
         }
         const actionLabel = item.type === "Playlist" ? "Open playlist" : item.type === "Channel" ? "Open channel" :
-            view.kind === "history" ? "Open video" : "Play";
+            history ? (item.elapsed ? "Resume" : item.type === "Short" ? "Open Short" : "Open video") : "Play";
         const actions = element("div","actions");
-        actions.append(direct(item,actionLabel,"primary"),
-            button("Show in YouTube",()=>{if(item.link.isConnected) jump(item.link);},"source"));
+        actions.append(direct(item,actionLabel,"primary"));
+        if (item.zero) actions.append(direct({link:item.zero,href:item.zeroHref},"Start over","restart"));
+        const source = button("Show in YouTube",()=>{if(item.link.isConnected) jump(item.link);},"source");
+        actions.append(source);
+        if (history) {
+            const menu = item.menu;
+            if (menu) {
+                source.textContent = "More options on YouTube";
+                source.onclick = ()=>{ if (menu.isConnected && visible(menu)) jump(menu); };
+            }
+        }
         detail.append(actions);
         if (view.matches.length>1) {
             const nav = element("div","pager");
@@ -554,5 +782,200 @@
         if (prevFocus) focus([...detail.querySelectorAll("button,a")].find(el=>el.className===prevFocus && !el.disabled) || title);
     }
 
-    function study(view) { minimal(view); }
+    // Prefer the structured chapter shelf, then a named list of timestamps
+    // in this video's description. Preserve the complete YouTube destination.
+    function chapters(root, videoId) {
+        const description = root.querySelector("ytd-watch-metadata #description-inline-expander") ||
+            root.querySelector("ytd-watch-metadata #description, #info #description");
+        if (!description || !videoId) return [];
+        const entries = [];
+        function collect(link, time, name) {
+            if (!name || name.length > 180 || destination(link) !== "Video" ||
+                !/^(?:\d+:)?\d{1,2}:[0-5]\d$/.test(time)) return;
+            const url = new URL(link.href);
+            if (url.pathname !== "/watch" || url.searchParams.get("v") !== videoId) return;
+            const seconds = time.split(":").reduce((n,x)=>n*60+Number(x),0);
+            const raw = url.searchParams.get("t") ?? url.searchParams.get("start") ?? "0";
+            if (!/^\d+s?$/.test(raw) || parseInt(raw,10) !== seconds ||
+                (entries.length && seconds <= entries.at(-1).seconds)) return;
+            entries.push({link,href:link.href,seconds,time,name});
+        }
+        const marker = "ytd-macro-markers-list-item-renderer";
+        for (const item of description.querySelectorAll(marker)) {
+            // YouTube preloads the current lesson's chapter shelf inside the
+            // collapsed structured description. Only allow that exact disclosure.
+            const blocked = item.closest(excluded);
+            if (blocked && (!blocked.matches("ytd-structured-description-content-renderer#structured-description[hidden]") ||
+                blocked.parentElement.closest(excluded) || blocked.matches("[inert],[aria-hidden=true]"))) continue;
+            const link = item.querySelector("a[href]");
+            const title = item.querySelector("#details a[href], #title");
+            collect(link,label(item.querySelector("#time")),label(title));
+        }
+        if (entries.length >= 2 && entries[0].seconds === 0) return entries;
+        entries.length = 0;
+        for (const link of description.querySelectorAll("a[href]")) {
+            if (link.closest(excluded+","+marker)) continue;
+            let sibling = link.nextSibling;
+            if (!sibling && link.parentElement.matches("span")) sibling = link.parentElement.nextSibling;
+            if (!sibling || (sibling.nodeType !== Node.TEXT_NODE && !sibling.matches?.("span,b,strong"))) continue;
+            const line = sibling.nodeType === Node.TEXT_NODE ? sibling.data : label(sibling);
+            collect(link,label(link),line.split(/\r?\n/)[0].replace(/^[\s:·|–—-]+/,"").trim());
+        }
+        return entries.length >= 2 && entries[0].seconds === 0 ? entries : [];
+    }
+
+    function watchActions(root) {
+        const actions = [];
+        const expand = all(root,"ytd-watch-metadata #expand").find(visible);
+        for (const [name,selector] of [
+            ["Transcript","ytd-transcript-renderer, ytd-transcript-search-panel-renderer"],
+            ["Series","ytd-playlist-panel-renderer:has(ytd-playlist-panel-video-renderer)"],
+            ["Live chat","ytd-live-chat-frame"],
+            ["Description","ytd-watch-metadata #description, #info #description"],
+            ["Comments","ytd-comments#comments"]
+        ]) {
+            let target = all(root,selector).find(visible);
+            if (!target && name === "Transcript") {
+                target = all(root,"ytd-video-description-transcript-section-renderer button").find(visible);
+                if (!target && expand && root.querySelector("ytd-watch-metadata #structured-description[hidden] ytd-video-description-transcript-section-renderer button")) {
+                    actions.push({name:"Transcript in description",target:expand});
+                }
+            }
+            if (name === "Description" && expand) {
+                if (actions.some(item=>item.target === expand)) continue;
+                target = expand;
+            }
+            if (target) actions.push({name,target});
+        }
+        return actions;
+    }
+
+    function createStudy(view,videoId) {
+        const {shell,video,abort,root} = view;
+        const bar = header(view);
+        const body = element("div","study-body");
+        const list = element("ol","chapters");
+        list.setAttribute("aria-label","Chapters");
+        const actions = element("div","jumps");
+        const heading = element("h3","study-heading","Chapters");
+        const saved = selections.get(root);
+        body.hidden = saved?.video === video && saved.videoId === videoId && saved.collapsed;
+        const collapse = button(body.hidden ? "Show panel" : "Hide panel",()=>{
+            body.hidden = !body.hidden;
+            selections.set(root,{video,videoId,collapsed:body.hidden});
+            collapse.textContent = body.hidden ? "Show panel" : "Hide panel";
+            collapse.setAttribute("aria-expanded",String(!body.hidden));
+        },"collapse");
+        collapse.setAttribute("aria-expanded",String(!body.hidden));
+        const follow = button("Follow playback",()=>{
+            const active = list.querySelector("[aria-current=true]");
+            if (!active) return;
+            if (list.scrollHeight > list.clientHeight) {
+                list.scrollTop = active.parentElement.offsetTop - (list.clientHeight - active.offsetHeight)/2;
+                focus(active);
+            } else jump(active);
+        },"follow");
+        const timeline = element("div","timeline");
+        timeline.append(heading,follow);
+        body.append(timeline,list,actions);
+        bar.insertBefore(collapse,bar.lastChild);
+        shell.replaceChildren(bar,body);
+        const panel = {list,actions,timeline,heading,body,collapse,entries:[],targets:[],active:null};
+        // No document queries, playhead writes, focus changes or forced
+        // scrolling on timeupdate. Only crossed boundaries change the DOM.
+        panel.track = () => {
+            const seconds = video.currentTime;
+            let left = 0, right = panel.entries.length;
+            while (left < right) {
+                const mid = (left + right) >>> 1;
+                if (panel.entries[mid].seconds <= seconds) left = mid+1;
+                else right = mid;
+            }
+            const active = panel.entries[left-1]?.anchor;
+            if (active === panel.active) return;
+            panel.active?.removeAttribute("aria-current");
+            active?.setAttribute("aria-current","true");
+            panel.active = active;
+        };
+        video.addEventListener("timeupdate",panel.track,{signal:abort.signal});
+        view.root.addEventListener("click",event=>{
+            if (event.target.closest?.("ytd-watch-metadata #expand, ytd-watch-metadata #collapse")) queue();
+        },{capture:true,signal:abort.signal});
+        return panel;
+    }
+
+    function study(view) {
+        const {root,shell} = view;
+        // Keep native panels (chat, transcript, playlist) ahead of us. The
+        // secondary column can disappear or be replaced during a resize.
+        const side = root.querySelector("#secondary-inner") || root.querySelector("#secondary");
+        const metadata = root.querySelector("ytd-watch-metadata,#info");
+        const parent = visible(side) ? side : metadata.parentElement;
+        if (shell.parentElement !== parent) {
+            const before = document.activeElement;
+            const next = parent === side ? side.querySelector(":scope > #related") : metadata.nextSibling;
+            parent.insertBefore(shell,next);
+            if (shell.contains(before)) focus(before);
+        }
+        const videoId = new URLSearchParams(location.search).get("v");
+        const entries = chapters(root,videoId);
+        const targets = watchActions(root);
+        const panel = view.panel ||= createStudy(view,videoId);
+        const {list,actions,body,collapse,timeline} = panel;
+        const hasPanel = entries.length || targets.length;
+        const before = document.activeElement;
+        collapse.toggleAttribute("hidden",!hasPanel);
+        body.toggleAttribute("hidden",!hasPanel || collapse.getAttribute("aria-expanded") === "false");
+        timeline.toggleAttribute("hidden",!entries.length);
+        list.toggleAttribute("hidden",!entries.length);
+        actions.toggleAttribute("hidden",!targets.length);
+        if (entries.length !== panel.entries.length || entries.some((entry,i)=>{
+            const old = panel.entries[i];
+            return old.link !== entry.link || old.href !== entry.href || old.name !== entry.name;
+        })) {
+            const scroll = list.scrollTop;
+            const index = panel.entries.findIndex(entry=>entry.anchor === before);
+            panel.entries = entries;
+            panel.heading.textContent = "Chapters · "+entries.length+" loaded";
+            list.replaceChildren(...entries.map(entry=>{
+                const row = element("li");
+                const a = entry.anchor = direct(entry,"","chapter");
+                a.append(element("span","stamp",entry.time),element("span","chapter-name",entry.name));
+                a.lastChild.dir = "auto";
+                a.addEventListener("click",e=>{
+                    if (e.defaultPrevented || e.button || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
+                    if (!e.isTrusted || view !== current || !root.contains(entry.link) ||
+                        new URLSearchParams(location.search).get("v") !== videoId ||
+                        (root.hasAttribute("video-id") && root.getAttribute("video-id") !== videoId)) {
+                        e.preventDefault();
+                        return;
+                    }
+                    // Let the real timestamp handler decide whether and how to seek.
+                    if (visible(entry.link)) {
+                        e.preventDefault();
+                        entry.link.click();
+                    }
+                });
+                row.append(a);
+                return row;
+            }));
+            list.scrollTop = scroll;
+            panel.track();
+            if (index >= 0) focus(entries[index]?.anchor || collapse);
+        }
+        if (targets.length !== panel.targets.length || targets.some((item,i)=>
+            item.target !== panel.targets[i].target || item.name !== panel.targets[i].name)) {
+            const index = [...actions.children].indexOf(before);
+            panel.targets = targets;
+            actions.replaceChildren(...targets.map(({name,target})=>button(name,()=>{
+                if (view !== current || !visible(target) || !target.isConnected) return;
+                const control = target.matches("button,a[href],[tabindex]") ? target :
+                    all(target,"input:not(:disabled),a[href],button:not(:disabled),[tabindex='0']").find(visible);
+                jump(control || target);
+            },"jump")));
+            if (index >= 0) focus(actions.children[index] || collapse);
+        }
+        if (before && (!before.isConnected || before === collapse && !hasPanel) &&
+            document.activeElement === document.body) focus(view.path);
+    }
 })();

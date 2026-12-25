@@ -894,6 +894,7 @@
             :host { all: initial; }
             .wrapper { pointer-events: none; }
             .fab, .panel { pointer-events: auto; }
+            .wrapper:not(:has(.panel.open)) .fab:not(:focus) { display:var(--ay-launcher,revert); }
             @media (prefers-reduced-transparency: reduce) {
                 .wrapper :is(.panel,.fab) { background: #fcf9fd; backdrop-filter: none; }
             }
