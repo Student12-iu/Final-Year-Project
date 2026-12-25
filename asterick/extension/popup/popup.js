@@ -62,7 +62,7 @@ async function ensureContentScript(tab) {
     }
 
     if (reply?.success) {
-        if (/^https:\/\/(www\.)?youtube\.com\//.test(tab.url) && reply.youtubeLayout !== 2) {
+        if (/^https:\/\/(www\.)?youtube\.com\//.test(tab.url) && reply.youtubeLayout !== 3) {
             throw new Error("Refresh this YouTube tab to load the updated Calm Focus controls.");
         }
         return;

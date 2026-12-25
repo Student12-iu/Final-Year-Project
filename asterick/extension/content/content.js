@@ -41,6 +41,7 @@
         return sites.site + " · " + (page === "list" ? "train results" : page);
     }
     let focusActive = false;
+    let focusRevision = 0;
     // Reserved hosts fail closed on unknown routes, including private screens.
     const usesSurfaceScan = () => focusActive && !amazonView && !sites;
     let focusStrength = "balanced";
@@ -442,6 +443,7 @@
     }
 
     function setFocusMode(enabled, strength = focusStrength, save = true, treatment = focusTreatment) {
+        focusRevision++;
         const wasActive = focusActive;
         const previousStrength = focusStrength;
         const previousTreatment = focusTreatment;
@@ -1090,7 +1092,7 @@
 
             switch (message.type) {
                 case "ASTERICK_PING":
-                    sendResponse({ success: true, version: chrome.runtime.getManifest().version, youtubeLayout: 2 });
+                    sendResponse({ success: true, version: chrome.runtime.getManifest().version, youtubeLayout: 3 });
                     return false;
 
                 case "FOCUS":
@@ -1209,6 +1211,7 @@
             }).observe(document.documentElement, {childList:true});
         }
 
+        const startupRevision = focusRevision;
         chrome.storage.local.get([
             "asterickFocusMode",
             "asterickFocusStrength",
@@ -1221,7 +1224,8 @@
             "asterickVisualSettings",
             "asterickContrastLevel"
         ]).then(prefs => {
-            setFocusMode(
+            // A popup or storage change can arrive before the startup read.
+            if (focusRevision === startupRevision) setFocusMode(
                 Boolean(prefs.asterickFocusMode),
                 prefs.asterickFocusStrength || "balanced",
                 false,

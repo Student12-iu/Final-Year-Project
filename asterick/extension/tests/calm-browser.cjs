@@ -271,7 +271,9 @@ for (const width of [1440,390]) test("YouTube same-document transitions " + widt
             await p.waitForTimeout(150);
             assert.equal(await p.getByText("Shorts",{exact:true}).isVisible(),false);
             await p.getByText("Show Shorts shelf").click();
+            await p.locator(".ay-feed").click();
             assert.equal(await p.getByRole("link",{name:"Route 48",exact:true}).getAttribute("href"),"/watch?v=48");
+            await p.getByText("Back to Calm Focus").click();
             assert.equal(await p.locator(".ay-row a").first().getAttribute("href"),yt+"/watch?v=48");
             assert.equal(await p.locator(".ay-primary").getAttribute("href"),yt+"/watch?v=48");
         }
@@ -385,6 +387,7 @@ test("YouTube History dates, filters, native search, Shorts and late groups", as
     await p.view("yt-history");
     await panel.getByText("YouTube history search").click();
     assert.ok(await p.getByLabel("Search watch history").evaluate(n=>n===document.activeElement));
+    await panel.getByText("Back to Calm Focus").click();
     await panel.getByText("Yesterday",{exact:true}).first().click();
     const find = panel.getByLabel("Find in loaded history");
     await find.fill("landscape");
@@ -429,6 +432,7 @@ test("YouTube History uses verified time links and updates recycled records", as
     assert.equal(await panel.locator(".ay-times").count(),0);
     await panel.locator(".ay-pick").filter({hasText:"along the ridge"}).click();
     await panel.getByText("Completed").waitFor();
+    await panel.locator(".ay-scope").filter({hasText:"Yesterday"}).click();
     await panel.locator(".ay-pick").filter({hasText:"Clouds over"}).click();
     assert.equal(await panel.locator("progress").count(),0);
     await p.locator("#primary a[href*='field8']").evaluate(a=>{a.textContent="Recycled row";a.href="/watch?v=new";});
@@ -445,6 +449,7 @@ test("YouTube History management only through native confirmation and cancellati
     assert.equal(await p.evaluate(()=>document.activeElement.id),"pause");
     assert.equal(await p.locator("dialog[open]").count(),0);
     for (const action of ["#pause","#clear-history","ytd-menu-renderer button"]) {
+        if (await panel.locator(".ay-feed").textContent() === "Original layout") await panel.locator(".ay-feed").click();
         await p.locator(action).first().click();
         await p.view(null);
         await p.locator("#cancel").click();
@@ -460,6 +465,7 @@ test("YouTube History management only through native confirmation and cancellati
     assert.equal(await panel.locator('a[href*="t=696s"]').count(),0);
     assert.ok(!(await panel.locator(".ay-headline").textContent()).includes("Reading a landscape"));
     for (const id of ["pause","clear-history"]) {
+        await panel.getByText("History controls").click();
         await p.locator("#"+id).click();
         await p.view(null);
         await p.locator("#confirm").click();
@@ -572,6 +578,167 @@ test("YouTube History preview, keyboard return, zoom and seven viewport sizes", 
     await p.emulateMedia({forcedColors:"active",reducedMotion:"reduce"});
     await checkWidths(p);
     assert.deepEqual(await p.evaluate(()=>changes),[]);
+});
+
+// Mirror the centered column, fixed category strip and delayed mount seen on
+// signed-in desktop YouTube. All of the feed data below is synthetic.
+const centeredStyle = `<style>
+    body{background:#0d1420;color:white}header{background:#101a29;position:sticky;top:0;z-index:4;height:36px}
+    input{color:inherit;background:#172735;border:1px solid #8294a8;padding:6px}
+    main{padding:0;margin-inline-start:min(16vw,230px)} ytd-page-manager{display:block}
+    ytd-page-manager > ytd-browse{display:flex;flex-direction:column;align-items:center}
+    ytd-rich-grid-renderer,ytd-section-list-renderer{width:100%;display:block}
+    #contents{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px}
+    ytd-feed-filter-chip-bar-renderer{display:flex;position:fixed;inset:60px 0 auto min(16vw,230px);z-index:2;gap:10px;overflow:hidden;background:#0d1420;padding:6px}
+    yt-chip-cloud-chip-renderer{padding:8px 14px;background:#253245;border-radius:10px;white-space:nowrap}
+    ytd-rich-item-renderer img{width:100%;height:auto}a{color:#bde2ff}
+    @media(max-width:950px){main{margin:0}ytd-feed-filter-chip-bar-renderer{inset-inline-start:0}}
+    </style>`;
+const explorerTitles = ["Desert soundtrack","Indie music sessions","Film soundtrack collection","Java DSA tutorial",
+    "Python programming","Football match highlights","Baking bread at home","Cricket highlights","Jazz music playlist",
+    "Robotics for beginners","Acoustic guitar","Unsorted item"];
+const gridItems = explorerTitles.map((title,i)=>`<ytd-rich-item-renderer>
+    <yt-lockup-view-model><a id="thumbnail" href="/watch?v=lesson${i}">${historyArtwork(i+1)}</a>
+    <h3><a class="yt-lockup-metadata-view-model__title" href="/watch?v=lesson${i}">${title}</a></h3>
+    <div class="yt-content-metadata-view-model__metadata-row">Studio ${i+1}</div>
+    <div class="yt-content-metadata-view-model__metadata-row">Featured video</div></yt-lockup-view-model>
+    </ytd-rich-item-renderer>`).join("");
+const richHome = `<ytd-browse page-subtype=home><ytd-rich-grid-renderer>
+    <ytd-feed-filter-chip-bar-renderer>${["All","Music","Robotics","Podcasts","Football"].map(x=>"<yt-chip-cloud-chip-renderer>"+x+"</yt-chip-cloud-chip-renderer>").join("")}</ytd-feed-filter-chip-bar-renderer>
+    <div id="contents">${gridItems}</div></ytd-rich-grid-renderer></ytd-browse>`;
+const playlistFeed = `<ytd-browse page-subtype=playlists><ytd-rich-grid-renderer><div id="contents">
+    ${[1,2,3,4,5].map(i=>`<ytd-rich-item-renderer>${historyArtwork(i)}
+    <h3><a href="/playlist?list=list${i}">Collection ${i}</a></h3><span id="video-count">${i+1} videos</span></ytd-rich-item-renderer>`).join("")}
+    </div></ytd-rich-grid-renderer></ytd-browse>`;
+const centerPage = body=>youtube(centeredStyle+"<ytd-page-manager>"+body+"</ytd-page-manager>");
+async function verifyWorkspace(p) {
+    await p.locator(".ay-workspace").waitFor();
+    const check = await p.evaluate(()=>{
+        const shell = document.querySelector(".ay-workspace");
+        const parent = shell.parentElement;
+        return [document.querySelectorAll(".ay-workspace").length,shell.offsetWidth,parent.clientWidth,
+            document.documentElement.scrollWidth-innerWidth,shell.querySelector(".ay-path").offsetHeight];
+    });
+    assert.equal(check[0],1);
+    assert.ok(check[1] >= check[2]*0.85 && check[3]<=0 && check[4]<130,"workspace geometry "+check);
+}
+
+test("YouTube centered Home survives reload, delayed data, native return and renderer replacement",async t=>{
+    const p = await open(t,yt+"/",centerPage(richHome),1884);
+    await p.focusMode(true);
+    await p.view("yt-home");
+    const shell = p.locator(".ay-workspace");
+    await verifyWorkspace(p);
+    const scope = text=>shell.locator(".ay-scope").filter({hasText:text});
+    await scope("Programming").click();
+    assert.equal(await shell.locator(".ay-pick").count(),2);
+    await scope("Robotics").click();
+    assert.equal(await shell.locator(".ay-pick").count(),1);
+    await scope("All videos").click();
+    assert.equal(await shell.locator(".ay-pick").count(),12);
+    await shell.locator(".ay-feed").click();
+    await p.getByRole("link",{name:"Unsorted item"}).waitFor();
+    assert.equal(await worker.evaluate(async()=> (await chrome.storage.local.get("asterickFocusMode")).asterickFocusMode),true);
+    await p.reload();
+    await p.view("yt-home");
+    await verifyWorkspace(p);
+    assert.ok(await shell.locator(".ay-panes").isVisible());
+    await shell.evaluate(n=>n.remove());
+    await shell.waitFor();
+    await p.evaluate(()=>document.querySelector("ytd-page-manager").replaceChildren());
+    await p.view(null);
+    await p.locator("ytd-page-manager").evaluate((n,html)=>n.innerHTML=html,richHome);
+    await p.view("yt-home");
+    await verifyWorkspace(p);
+    await p.locator("#contents").evaluate(n=>n.insertAdjacentHTML("beforeend","<ytd-ad-slot-renderer>Sponsored</ytd-ad-slot-renderer>"));
+    await p.waitForFunction(()=>!document.querySelector("#contents").inert);
+    assert.ok(await p.getByText("Sponsored").isVisible());
+    await shell.locator(".ay-off").click();
+    await p.view(null);
+    await p.reload();
+    await p.locator("#asterick-host").waitFor({state:"attached"});
+    assert.equal(await shell.count(),0);
+});
+
+test("YouTube History scroll stays in the workspace and native mode is reversible",async t=>{
+    const p = await openHistory(t);
+    await p.locator("#primary #contents").first().evaluate((list,html)=>list.insertAdjacentHTML("beforeend",html),
+        Array.from({length:110},(_,i)=>historyVideo(i+20,"Long history "+i)).join(""));
+    await p.focusMode(true);
+    await p.view("yt-history");
+    const panel = historyPanel(p);
+    assert.equal(await panel.locator(".ay-scope[aria-pressed=true] .ay-scope-title").textContent(),"Today");
+    await p.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+    assert.ok(await panel.evaluate(el=>el.getBoundingClientRect().bottom>0));
+    assert.ok(await p.locator("#primary").evaluate(n=>!!n.closest("[inert]")));
+    await panel.getByText("More items",{exact:true}).click();
+    assert.match(await panel.locator(".ay-count").textContent(),/19–36/);
+    await panel.locator(".ay-feed").click();
+    assert.ok(await p.locator("#primary").evaluate(n=>!n.closest("[inert]")));
+    await panel.getByText("Back to Calm Focus").click();
+    assert.match(await panel.locator(".ay-count").textContent(),/19–36/);
+    await p.focusMode(false);
+    await p.view(null);
+    assert.equal(await p.locator("[data-asterick-source],[inert]").count(),0);
+});
+
+test("YouTube centered Home and Playlists use the available width and restore native scroll",async t=>{
+    const p = await open(t,yt+"/",centerPage(richHome),1884);
+    const qa = process.env.YT_QA;
+    if (qa) await fs.mkdir(path.join(qa,"screens"),{recursive:true});
+    for (const [kind,route,body] of [["home","/",richHome],["library","/feed/playlists",playlistFeed]]) {
+        await p.evaluate(([route,body])=>{
+            history.pushState({},"",route);
+            document.querySelector("ytd-page-manager").innerHTML=body;
+        },[route,body]);
+        for (const [width,height] of [[1884,940],[1440,900],[1366,768],[1024,768],[768,1024],[390,844],[320,720],[1920,1080]]) {
+            await p.setViewportSize({width,height});
+            const capture=async label=>{
+                if (!qa) return;
+                await p.evaluate(()=>scrollTo(0,0));
+                await p.mouse.move(0,0);
+                await p.screenshot({path:path.join(qa,"screens",kind+"-fixture-"+width+"-"+label+".png")});
+            };
+            await capture("native");
+            await p.focusMode(true);
+            await p.view("yt-"+kind);
+            await verifyWorkspace(p);
+            const shell=p.locator(".ay-workspace");
+            await shell.locator(".ay-pick canvas").first().waitFor({state:"attached"});
+            assert.equal(await p.locator("#contents").evaluate(n=>n.offsetHeight),0);
+            if (kind==="home") await shell.locator(".ay-scope").filter({hasText:"Music"}).click();
+            await capture("enabled");
+            if (kind==="home") {
+                await shell.locator(".ay-collection").filter({hasText:"Soundtracks"}).waitFor();
+                assert.equal(await shell.locator(".ay-primary").getAttribute("href"),yt+"/watch?v=lesson0");
+                if (width>=1366) {
+                    await shell.locator(".ay-next").click();
+                    assert.equal(await shell.locator(".ay-primary").getAttribute("href"),yt+"/watch?v=lesson2");
+                }
+                await shell.locator(".ay-switch-list").click();
+                assert.equal(await shell.locator(".ay-pick").count(),5);
+                await shell.locator(".ay-switch-list").click();
+                await shell.locator(".ay-pick").filter({hasText:"Indie"}).click();
+            } else {
+                await shell.locator(".ay-pick").nth(2).click();
+                assert.match(await shell.locator(".ay-primary").getAttribute("href"),/playlist\?list=list3$/);
+            }
+            await shell.locator(".ay-headline").waitFor();
+            await verifyWorkspace(p);
+            if (qa && width===1440) {
+                if (!await p.evaluate(()=>!!window.axe)) await p.addScriptTag({path:require.resolve("axe-core/axe.min.js")});
+                const violations=await p.evaluate(async()=>(await axe.run(".ay-workspace")).violations.map(v=>[v.id,v.impact]));
+                t.diagnostic(JSON.stringify({kind,violations}));
+                assert.deepEqual(violations.filter(([,severity])=>["serious","critical"].includes(severity)),[]);
+            }
+            await capture("updated");
+            await p.focusMode(false);
+            await p.view(null);
+            assert.equal(await p.locator("[data-asterick-source],[inert],.ay-workspace").count(),0);
+            assert.ok(await p.locator("#contents").evaluate(n=>n.offsetHeight>0));
+            await capture("restored");
+        }
+    }
 });
 
 const lesson = youtube(`<style>

@@ -7,7 +7,8 @@
     const all = (root, selector) => Array.from(root.querySelectorAll(selector));
     const own = "[data-asterick-owned]";
     const ignore = own+",#asterick-host,#movie_player,ytd-player,video,ytd-video-preview,ytd-live-chat-frame,yt-live-chat-app,[contenteditable],textarea,ytd-comments,ytd-notification-renderer";
-    const visible = el => !!el && !el.closest("[hidden],[inert],[aria-hidden=true],"+own) &&
+    const unavailable = "[hidden],[inert]:not([data-asterick-source=folded]),[aria-hidden=true],"+own;
+    const visible = el => !!el && !el.closest(unavailable) &&
         el.getClientRects().length && getComputedStyle(el).visibility !== "hidden";
     function single(root, selector) {
         const found = all(root, selector).filter(visible);
@@ -66,7 +67,7 @@
     const names = {home:"Explore",explore:"Explore",search:"Search",watch:"Watch",history:"Watch history",
         playlist:"Playlist",library:"Playlists",subscriptions:"Subscriptions",channel:"Channel",shorts:"Shorts",post:"Post"};
     const cards = "ytd-video-renderer,ytd-rich-item-renderer,ytd-grid-video-renderer,yt-lockup-view-model,ytd-playlist-renderer,ytd-grid-playlist-renderer,ytd-playlist-video-renderer,ytd-channel-renderer,ytd-reel-item-renderer,yt-shorts-lockup-view-model,ytd-movie-renderer";
-    const excluded = "ytd-ad-slot-renderer,ytd-promoted-video-renderer,ytd-display-ad-renderer,[data-ad],[data-sponsored],ytd-player,ytd-live-chat-frame,[contenteditable],[hidden],[inert],[aria-hidden=true],"+own;
+    const excluded = "ytd-ad-slot-renderer,ytd-promoted-video-renderer,ytd-display-ad-renderer,[data-ad],[data-sponsored],ytd-player,ytd-live-chat-frame,[contenteditable],"+unavailable;
     let current, controller, observer, timer, frame, notify, turnOff, reason = "";
     let selections = new WeakMap();
     const outdatedHistory = new WeakSet();
@@ -84,7 +85,9 @@
             visible(document.querySelector("ytd-enforcement-message-view-model, ytd-player-error-message-renderer"))) return;
         reason = "Waiting for a supported YouTube layout";
         const app = single(document,"ytd-app");
-        const root = app && single(app,"ytd-browse,ytd-search,ytd-watch-flexy,ytd-shorts,ytd-post-page-renderer");
+        const pages = "ytd-browse,ytd-search,ytd-watch-flexy,ytd-shorts,ytd-post-page-renderer";
+        const manager = app && single(app,"ytd-page-manager");
+        const root = manager ? single(manager,":scope > :is("+pages+")") : app && single(app,pages);
         if (!root || !(root.closest("ytd-page-manager,main,[role=main]") || root.querySelector("#primary,main,[role=main]"))) return;
         const tag = {search:"ytd-search",watch:"ytd-watch-flexy",shorts:"ytd-shorts",post:"ytd-browse,ytd-post-page-renderer"}[kind] || "ytd-browse";
         if (!root.matches(tag)) return;
@@ -113,7 +116,7 @@
             }
         }
         if (kind === "post") return root.querySelector("ytd-backstage-post-renderer,ytd-post-renderer") && {root,kind};
-        const list = root.querySelectorAll(kind === "history" ? cards+",ytm-shorts-lockup-view-model" : cards);
+        const list = root.querySelectorAll(cards+",ytm-shorts-lockup-view-model");
         if (!list.length) {
             const prompt = kind === "home" && root.matches("[page-subtype=home]") &&
                 visible(root.querySelector("ytd-rich-grid-renderer ytd-feed-nudge-renderer h2 #title")) &&
@@ -132,6 +135,7 @@
         if (!old) return;
         const active = old.shell.contains(document.activeElement);
         old.abort.abort();
+        old.releaseSource?.();
         old.progressObserver?.disconnect();
         old.clearOptions?.();
         old.shell.remove();
@@ -160,7 +164,10 @@
                 reason = "";
                 current.clearOptions = current.options(current);
                 if (kind === "watch") study(current);
-                else if (data.list?.length) browse(current,data.list);
+                else if (data.list?.length) {
+                    browse(current,data.list);
+                    if (current) syncSource(current);
+                }
                 else minimal(current);
             }
         } catch {
@@ -183,6 +190,10 @@
         queue();
     }
     function changed(records) {
+        if (current && (!current.shell.isConnected || !current.root.isConnected)) {
+            queue();
+            return;
+        }
         for (const record of records) {
             const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
             if (!el || el.closest(ignore+",ytd-transcript-segment-list-renderer")) continue;
@@ -229,7 +240,7 @@
                     notify();
                 },options);
             }
-            window.addEventListener("resize",()=>{ if (current?.kind === "watch") queue(); },options);
+            window.addEventListener("resize",queue,options);
             window.navigation?.addEventListener("currententrychange",invalidate,options);
             window.addEventListener("load", e=>{
                 if (e.target.matches?.("img") && e.target.closest(cards+",ytm-shorts-lockup-view-model")) queue();
@@ -267,7 +278,8 @@
             }
             if (shelf?.querySelector("video[autoplay],ytd-playlist-panel-renderer,ytd-live-chat-frame,ytd-engagement-panel-section-list-renderer,[role=dialog],ytd-ad-slot-renderer")) shelf = null;
             for (const [node,{button}] of buttons) {
-                if (node !== shelf || button.nextElementSibling !== node) release(node);
+                if (node !== shelf || !button.isConnected ||
+                    (button.nextElementSibling !== node && !current?.shell.contains(button))) release(node);
             }
             if (shelf && !buttons.has(shelf)) {
                 const button = owned("button","media-choice");
@@ -286,6 +298,7 @@
                         entry.undo = mark(shelf,"fold","media");
                     }
                     describe();
+                    queue();
                 };
                 describe();
                 shelf.before(button);
@@ -298,7 +311,7 @@
     function header(view) {
         const bar = element("div","bar");
         view.path = element("h2","path",names[view.kind]);
-        const original = button("Original layout",e=>{
+        const original = button("Turn off Calm Focus",e=>{
             if (e.isTrusted && view === current) turnOff();
         },"off");
         original.title = "Turn off Calm Focus on all tabs";
@@ -307,6 +320,9 @@
     }
     function minimal(view) {
         if (view.mode === "native") return;
+        view.releaseSource?.();
+        view.shell.removeAttribute("data-native");
+        view.nativeOpen = false;
         view.mode = "native";
         view.items = [];
         view.selected = null;
@@ -328,18 +344,18 @@
         if (/^\/(live|clip)\/[\w-]+/.test(path)) return "Video";
     }
     function readCard(node,kind) {
-        if (node.closest(excluded) || node.parentElement.closest(cards) ||
+        if (node.closest(excluded+",[data-asterick-fold=media]") || node.parentElement.closest(cards) ||
             node.querySelector("ytd-ad-slot-renderer,ytd-promoted-sparkles-web-renderer,ytd-badge-supported-renderer[is-ad]")) return;
         const link = node.querySelector("a#video-title[href],h3 a[href],a.yt-lockup-metadata-view-model__title[href],a#playlist-title[href],a#main-link[href],a[href^='/shorts/']");
         const type = destination(link);
         if (!type || link.closest(excluded)) return;
         const title = label(link.querySelector("#channel-title,#video-title") || link) || link.getAttribute("title")?.trim() ||
-            (kind === "history" && type === "Short" && label(node.querySelector("h3")));
+            (type === "Short" && label(node.querySelector("h3")));
         if (!title) return;
-        const by = label(node.querySelector("ytd-channel-name,#channel-name,.yt-content-metadata-view-model__metadata-row"));
+        const by = label(node.querySelector("ytd-channel-name,#channel-name,#byline,.yt-content-metadata-view-model__metadata-row,.ytContentMetadataViewModelMetadataRow"));
         const meta = label(node.querySelector("#metadata-line,#video-count,.yt-content-metadata-view-model__metadata-row + .yt-content-metadata-view-model__metadata-row"));
         const badge = label(node.querySelector("ytd-badge-supported-renderer,yt-badge-shape,#privacy-stats"));
-        const image = node.querySelector("img");
+        const image = node.querySelector("ytd-thumbnail img,yt-thumbnail-view-model img,a#thumbnail img,.ytCoreImageHost img") || node.querySelector("img");
         const duration = label(node.querySelector("ytd-thumbnail-overlay-time-status-renderer,.yt-badge-shape__text"));
         const group = node.closest("ytd-shelf-renderer,ytd-item-section-renderer,ytd-rich-shelf-renderer");
         const section = group && label(group.querySelector(":scope > h2,:scope > #header #title,:scope > #header h2,:scope > ytd-item-section-header-renderer #title"));
@@ -469,7 +485,7 @@
                 } else if (target && !entry[2]) {
                     const btn = button(name,()=>{
                         const control = all(view.root,selector).find(n=>visible(n) && !n.disabled);
-                        if (control) jump(control);
+                        if (control) sourceMode(view,true,control);
                     },"native");
                     entry[2] = btn;
                     bar.insertBefore(btn,bar.lastChild);
@@ -529,6 +545,108 @@
         return (hours ? hours+":"+String(minutes).padStart(2,"0") : minutes)+":"+String(seconds%60).padStart(2,"0");
     }
 
+    // Keep the native list in its original parent. Clipping a verified source
+    // preserves lazy renderers and continuations, while inert removes the
+    // duplicate tab stops. The original is always reachable from the header.
+    const protectedContent = "ytd-ad-slot-renderer,ytd-promoted-video-renderer,ytd-display-ad-renderer,"+
+        "ytd-promoted-sparkles-web-renderer,[data-sponsored],[data-ad],ytd-enforcement-message-view-model,"+
+        "ytd-consent-bump-v2-lightbox,ytd-alert-with-button-renderer,[role=alert],[role=dialog],ytd-player,#movie_player";
+    function syncSource(view) {
+        const {kind,items,root} = view;
+        if (!items?.length) return;
+        if (kind === "home") {
+            const toggle = root.querySelector("[data-asterick-owned=media-choice]");
+            if (toggle && !view.shell.contains(toggle)) view.scopeList.append(toggle);
+        }
+        let list;
+        if (kind === "history" || kind === "library" || kind === "playlist" || kind === "home" || kind === "explore") {
+            const renderer = items[0].node.closest("ytd-rich-grid-renderer,ytd-section-list-renderer,ytd-playlist-video-list-renderer");
+            list = renderer?.querySelector(":scope > #contents") || renderer;
+            if (kind === "history") list = items[0].node.closest("ytd-two-column-browse-results-renderer") ||
+                list || items[0].node.closest("#primary");
+        }
+        if (list && (!root.contains(list) || list.contains(view.shell) || list.querySelector(protectedContent) ||
+            !items.every(item=>list.contains(item.node)))) list = null;
+        if (view.nativeOpen) list = null;
+        if (list?.contains(document.activeElement)) {
+            // On re-enable the previously selected native title may still have
+            // focus. Transfer that link, but never take focus from an editor.
+            const index = view.matches.findIndex(item=>item.link === document.activeElement);
+            if (index < 0) list = null;
+            else {
+                select(view,index,false);
+                const row = view.rows.querySelector(".ay-pick[aria-pressed=true]");
+                focus(row?.closest("details:not([open])")?.querySelector("summary") || row || view.feed);
+                if (list.contains(document.activeElement)) list = null;
+            }
+        }
+        if (view.folded === list && (!list || list.inert)) return;
+        view.releaseSource?.();
+        if (!list || list.inert || list.hasAttribute("data-asterick-source")) return;
+        const restore = mark(list,"source","folded");
+        list.inert = true;
+        view.folded = list;
+        view.releaseSource = ()=>{
+            if (list.dataset.asterickSource === "folded") list.inert = false;
+            restore();
+            view.folded = view.releaseSource = null;
+        };
+    }
+
+    function sourceMode(view,open,target) {
+        if (current !== view) return;
+        view.nativeOpen = open;
+        view.shell.toggleAttribute("data-native",open);
+        view.feed.textContent = open ? "Back to Calm Focus" : "Original layout";
+        if (open) view.releaseSource?.();
+        focus(view.feed);
+        if (!open) syncSource(view);
+        if (open && target?.isConnected && visible(target)) jump(target);
+        else view.shell.scrollIntoView({block:"start",behavior:"instant"});
+    }
+
+    // Only use labels found on this feed. Topic matches are local filters.
+    // The actual YouTube chips retain ownership of network-backed filtering.
+    const subjects = [
+        ["Programming",/\b(programming|coding|javascript|typescript|python|java|c\+\+|html|css|react js|dsa|leetcode|algorithms?|data structures?|vs code|sql|node\.js)\b/i],
+        ["Music",/\b(music|song|songs|lyrics?|soundtrack|lofi|lo-fi|remix|album|concert|acoustic|playlist|jukebox|singer)\b|संगीत|गाना/i],
+        ["Podcasts",/\b(podcast|podcasts|interview)\b/i],
+        ["Football",/\b(football|soccer|premier league|champions league|fifa|la liga|uefa)\b|फुटबॉल/i],
+        ["Cricket",/\b(cricket|ipl|t20|odi|wicket|icc)\b|क्रिकेट/i],
+        ["Food",/\b(food|cooking|recipe|recipes|baking|cuisine|kitchen|street food|chef)\b|रेसिपी|खाना/i],
+        ["Gaming",/\b(games?|gaming|gameplay|walkthrough|minecraft|valorant|gta|esports)\b/i],
+        ["Film & TV",/\b(movie|movies|trailer|cinema|film|sitcom|anime|netflix|marvel|episode)\b/i],
+        ["Technology",/\b(technology|tech|smartphone|laptop|iphone|android|artificial intelligence|machine learning|chatgpt)\b/i],
+        ["Learning",/\b(course|lecture|lesson|tutorial|maths?|science|physics|chemistry|history|learn|exam)\b/i],
+        ["Travel",/\b(travel|trip|itinerary|tourism|hiking|trekking)\b/i],
+        ["Fitness",/\b(fitness|workout|gym|yoga|bodybuilding)\b/i]
+    ];
+    const isExplorer = kind=>kind === "home" || kind === "explore";
+    function feedTopics(root) {
+        const chips = all(root,"ytd-feed-filter-chip-bar-renderer :is(yt-chip-cloud-chip-renderer,yt-chip-view-model,[role=tab]),"+
+            "yt-chip-cloud-renderer yt-chip-cloud-chip-renderer");
+        return [...new Set(chips.filter(visible).map(label).filter(s=>s.length>2 && s.length<=48 && !/^(all|custom feed)$/i.test(s)))];
+    }
+    function groupFeed(items,topics) {
+        const categories = new Map();
+        for (const item of items) {
+            const text = (item.title+" "+item.by).normalize("NFKC");
+            const words = text.toLocaleLowerCase().split(/[^\p{L}\p{M}\p{N}+#]+/u).join(" ");
+            const groups = new Set();
+            if (item.scope && item.scope !== item.type) groups.add(item.scope);
+            for (const topic of topics) {
+                const key = topic.normalize("NFKC").toLocaleLowerCase().split(/[^\p{L}\p{M}\p{N}+#]+/u).join(" ");
+                if (key.trim() && (" "+words+" ").includes(" "+key+" ")) groups.add(topic);
+            }
+            for (const [name,pattern] of subjects) {
+                if (pattern.test(text) && ![...groups].some(g=>g.toLowerCase()===name.toLowerCase())) groups.add(name);
+            }
+            if (item.type !== "Video" && item.type !== "Playlist") groups.add(item.type === "Short" ? "Shorts" : item.type+"s");
+            categories.set(item,groups);
+        }
+        return categories;
+    }
+
     function browse(view,nodes) {
         const items = [];
         for (const node of nodes) {
@@ -548,10 +666,18 @@
         }
         if (view.mode !== "browse") createBrowser(view);
         view.refreshTools?.();
-        if (view.items && items.length === view.items.length && items.every((item,i)=>
+        const topics = isExplorer(view.kind) ? feedTopics(view.root) : [];
+        const topicKey = JSON.stringify(topics);
+        if (view.topicKey === topicKey && view.items && items.length === view.items.length && items.every((item,i)=>
             Object.keys(item).length === Object.keys(view.items[i]).length &&
             Object.keys(item).every(k=>item[k] === view.items[i][k]))) return;
+        view.topicKey = topicKey;
+        if (isExplorer(view.kind) || view.kind === "library") view.categories = groupFeed(items,topics);
         view.items = items;
+        if (view.kind === "history" && !view.initialDate) {
+            view.scope = items[0].scope;
+            view.initialDate = true;
+        }
         if (view.progressObserver) {
             view.progressObserver.disconnect();
             for (const item of items) if (item.bar) view.progressObserver.observe(item.bar,{
@@ -597,11 +723,18 @@
         view.detail.setAttribute("aria-label","Preview");
         body.append(view.scopeList,results,view.detail);
         const bar = header(view);
-        const feed = button("Browse original feed",()=>{
-            const first = view.items[0];
-            if (first?.link.isConnected) jump(first.link);
-        });
+        const feed = view.feed = button("Original layout",()=>sourceMode(view,!view.nativeOpen),"feed");
+        feed.title = "Switch layouts on this page without changing your saved preference";
         bar.insertBefore(feed,bar.lastChild);
+        if (isExplorer(view.kind)) {
+            view.scopeList.insertBefore(element("p","hint","From titles, channels and shelves"),view.filters);
+            view.switchList = button("List videos",()=>{
+                view.flat = !view.flat;
+                view.page = 0;
+                renderList(view,true);
+            },"switch-list");
+            tools.append(view.switchList);
+        }
         if (view.kind === "history") historyTools(view,bar,tools);
         view.shell.replaceChildren(bar,body);
         view.page = 0;
@@ -609,13 +742,83 @@
         view.status.setAttribute("role","status");
         view.shell.append(view.status);
     }
+    // A collection is a local index into the already-loaded cards. No
+    // playlist or additional videos are fabricated to populate it.
+    const collections = new Map([
+        ["Music",[
+            ["Soundtracks",/\b(soundtracks?|scores?|ost)\b/i],
+            ["Indie",/\bindie\b/i],["Live sessions",/\b(concert|live|session)\b/i],
+            ["Playlists",/\b(playlist|mix|jukebox)\b/i],["Acoustic",/\bacoustic\b/i],
+            ["Lyrics",/\blyrics?\b/i]
+        ]],
+        ["Programming",[
+            ["JavaScript",/\b(javascript|typescript|react|node\.js)\b/i],
+            ["Java",/\bjava\b/i],["Python",/\bpython\b/i],
+            ["Data structures",/\b(data structures?|dsa|algorithms?)\b/i],
+            ["Web development",/\b(html|css|web development)\b/i]
+        ]],
+        ["Football",[
+            ["Highlights",/\bhighlights?\b/i],["Interviews",/\binterview\b/i],
+            ["Analysis",/\b(analysis|tactics)\b/i]
+        ]],
+        ["Food",[
+            ["Baking",/\bbaking\b/i],["Street food",/\bstreet food\b/i],["Recipes",/\brecipes?\b/i]
+        ]]
+    ]);
+    function collectionRows(view,matches,old,announce) {
+        const {scope,rows} = view;
+        const rules = collections.get(scope);
+        const sections = new Map();
+        if (rules && matches.length > 1) {
+            for (const item of matches) {
+                const name = rules.find(([,pattern])=>pattern.test(item.title))?.[0] ||
+                    (item.type === "Playlist" ? "Playlists" : "More "+scope.toLowerCase());
+                if (!sections.has(name)) sections.set(name,[]);
+                sections.get(name).push(item);
+            }
+        }
+        view.switchList.hidden = sections.size < 2;
+        view.switchList.textContent = view.flat ? "Group videos" : "List videos";
+        if (sections.size < 2 || view.flat) return false;
+        const keys = [...sections.keys()];
+        const focused = [...rows.querySelectorAll(".ay-pick")].indexOf(document.activeElement);
+        const scroll = rows.scrollTop;
+        function activate(key,action) {
+            view.collection = key;
+            view.collectionIndex = keys.indexOf(key);
+            view.matches = sections.get(key);
+            view.page = 0;
+            const previous = action ? -1 : view.matches.findIndex(i=>i.node===old?.node && i.href===old?.href);
+            select(view,Math.max(0,previous),action);
+        }
+        rows.replaceChildren(...keys.map(name=>{
+            const group = sections.get(name);
+            const li = element("li","collection");
+            const pick = button("",()=>activate(name,true),"pick");
+            const cover = group.find(item=>item.src);
+            if (cover) pick.append(artwork(cover,false));
+            pick.append(element("strong","collection-title",name),element("span","collection-size",group.length+" loaded"));
+            li.append(pick);
+            return li;
+        }));
+        rows.scrollTop = announce ? 0 : scroll;
+        view.count.textContent = matches.length+" loaded";
+        view.pager.replaceChildren();
+        activate(sections.has(view.collection) ? view.collection : keys[0],false);
+        if (focused >= 0) focus(rows.children[focused]?.firstChild || view.search);
+        if (announce) view.status.textContent = view.count.textContent;
+        return true;
+    }
+
     const pageSize = 18;
     function renderList(view, announce = false) {
         const {items,scopeList,rows,kind,filters} = view;
         const remembered = selections.get(view.root);
         const old = view.selected || remembered;
         const scopes = new Map([["",items.length]]);
-        for (const item of items) if (item.scope) scopes.set(item.scope,(scopes.get(item.scope)||0)+1);
+        for (const item of items) {
+            for (const group of view.categories?.get(item) || [item.scope]) if (group) scopes.set(group,(scopes.get(group)||0)+1);
+        }
         if (!scopes.has(view.scope)) view.scope = "";
         const focused = document.activeElement;
         const index = [...rows.querySelectorAll("button,a,summary")].indexOf(focused);
@@ -627,6 +830,8 @@
             if (scopes.size === 2 && name === "Video" && count === items.length) continue;
             const entry = button("",()=>{
                 view.scope = name;
+                view.collection = null;
+                view.flat = false;
                 view.page = 0;
                 view.selected = null;
                 renderList(view,true);
@@ -639,8 +844,11 @@
         filters.replaceChildren(fragment);
         if (activeScope >= 0) focus(filters.children[activeScope] || filters.firstElementChild);
         const query = view.search.value.trim().toLocaleLowerCase();
-        const matches = items.filter(i=>(!view.format || i.type === view.format) && (!view.scope || i.scope === view.scope) && (!query ||
+        const matches = items.filter(i=>(!view.format || i.type === view.format) &&
+            (!view.scope || (view.categories ? view.categories.get(i).has(view.scope) : i.scope === view.scope)) && (!query ||
             (i.title+" "+i.by).toLocaleLowerCase().includes(query)));
+        if (view.switchList && collectionRows(view,matches,old,announce)) return;
+        view.collection = null;
         const previous = matches.findIndex(i=>i.node === old?.node && i.href === old?.href);
         if (previous >= 0 && !announce) view.page = Math.floor(previous/pageSize);
         if (view.page*pageSize >= matches.length) view.page = 0;
@@ -706,7 +914,7 @@
     function select(view,index,action) {
         const item = view.matches[index];
         if (!item || current !== view) return;
-        if (Math.floor(index/pageSize) !== view.page) {
+        if (!view.collection && Math.floor(index/pageSize) !== view.page) {
             view.selected = item;
             view.page = Math.floor(index/pageSize);
             renderList(view);
@@ -715,15 +923,18 @@
         if (["home","search","channel","explore"].includes(view.kind))
             selections.set(view.root,{node:item.node,href:item.href});
         const {rows,detail,shell} = view;
-        const local = index%pageSize;
+        const local = view.collection ? view.collectionIndex : index%pageSize;
         const picks = rows.querySelectorAll(".ay-pick");
         picks.forEach((pick,i)=>pick.setAttribute("aria-pressed",String(i === local)));
         const disclosure = picks[local]?.closest("details");
         if (disclosure && (action || !rows.querySelector(":scope > .ay-row"))) disclosure.open = true;
         const prevFocus = detail.contains(document.activeElement) ? document.activeElement.className : null;
         const history = view.kind === "history";
-        view.path.replaceChildren(document.createTextNode((history ? "You   /   " : "")+names[view.kind]+"   /   "),
-            element("span","accent",view.scope || item.scope || "Loaded items"));
+        const prefix = history || view.kind === "library" ? "You   /   " : "";
+        const trail = view.collection ? view.scope+"   /   " : "";
+        view.path.replaceChildren(document.createTextNode(prefix+names[view.kind]+"   /   "+trail),
+            element("span","accent",view.collection || view.scope || (isExplorer(view.kind) ? "All videos" :
+                view.kind === "library" ? item.title : item.scope || "Loaded items")));
         const back = button("← Back to results",()=>{
             shell.removeAttribute("data-detail");
             if (disclosure) disclosure.open = true;
@@ -753,13 +964,13 @@
         const actions = element("div","actions");
         actions.append(direct(item,actionLabel,"primary"));
         if (item.zero) actions.append(direct({link:item.zero,href:item.zeroHref},"Start over","restart"));
-        const source = button("Show in YouTube",()=>{if(item.link.isConnected) jump(item.link);},"source");
+        const source = button("Show in YouTube",()=>{if(item.link.isConnected) sourceMode(view,true,item.link);},"source");
         actions.append(source);
         if (history) {
             const menu = item.menu;
             if (menu) {
                 source.textContent = "More options on YouTube";
-                source.onclick = ()=>{ if (menu.isConnected && visible(menu)) jump(menu); };
+                source.onclick = ()=>{ if (menu.isConnected && visible(menu)) sourceMode(view,true,menu); };
             }
         }
         detail.append(actions);
