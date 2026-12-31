@@ -1394,7 +1394,8 @@ test("popup recovery before installation, repeat injection, widget and saved set
     await p.bringToFront();
     const popup = async () => {
         const ready = context.waitForEvent("page");
-        await worker.evaluate(() => chrome.tabs.create({active:false,url:chrome.runtime.getURL("popup/popup.html")}));
+        await worker.evaluate(() => chrome.tabs.create({active:false,
+            url:chrome.runtime.getURL(chrome.runtime.getManifest().action.default_popup)}));
         const page = await ready;
         await page.waitForSelector("#focusToggle",{state:"attached",timeout:4000});
         await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("Connected"),null,{timeout:5000});
@@ -1403,8 +1404,16 @@ test("popup recovery before installation, repeat injection, widget and saved set
     const toolbar = await popup();
     t.after(async()=>{await p.close();await toolbar.close();await worker.evaluate(()=>chrome.storage.local.clear());});
     assert.equal(await p.locator("#asterick-host").count(),1);
+    assert.equal(await toolbar.locator("#extensionVersion").textContent(),require("../manifest.json").version);
+    assert.equal(await toolbar.locator("#focusSubtext").textContent(),"Off · Wikipedia");
+    assert.equal(await toolbar.locator("#genericFocusOptions").isVisible(),false);
     await toolbar.locator("#focusToggle").evaluate(el=>el.click());
     await p.waitForSelector("[data-asterick-view=wiki]",{timeout:4500});
+    await toolbar.locator("#focusSubtext").filter({hasText:"Wikipedia · article"}).waitFor({timeout:4500});
+    await p.getByRole("button",{name:"Visual chapters",exact:true}).waitFor({timeout:4500});
+    await p.getByRole("button",{name:"Section map",exact:true}).click();
+    await p.locator(".aw-node").filter({hasText:"Routes"}).click();
+    assert.equal(await p.locator(".aw-node[aria-pressed=true]").innerText(),"Routes");
     await worker.evaluate(async () => {
         const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
         const [files] = chrome.runtime.getManifest().content_scripts;
@@ -1423,13 +1432,15 @@ test("popup recovery before installation, repeat injection, widget and saved set
     await p.keyboard.press("Escape");
     const next = await open(t,"https://hi.wikipedia.org/wiki/Second",wiki);
     await next.view("wiki");
+    const paragraph = next.locator("#Routes + p");
+    const base = await paragraph.evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
     await next.send("FONT_SIZE",125);
-    const size = await next.locator("p").first().evaluate(el=>el.style.fontSize);
-    assert.ok(size);
+    const size = await paragraph.evaluate(el=>el.style.fontSize);
+    assert.ok(Math.abs(parseFloat(size) - base * 1.25) < 0.01, "Article text scales to 125%");
     await next.focusMode(false);
-    assert.equal(await next.locator("p").first().evaluate(el=>el.style.fontSize),size);
+    assert.equal(await paragraph.evaluate(el=>el.style.fontSize),size);
     await next.send("MASTER",false);
-    assert.equal(await next.locator("p").first().evaluate(el=>el.style.fontSize),"");
+    assert.equal(await paragraph.evaluate(el=>el.style.fontSize),"");
 });
 test("repeated toggles, history, forced colors and actual 200% browser zoom", async t => {
     const p = await open(t,"https://en.wikipedia.org/wiki/Train",wiki);

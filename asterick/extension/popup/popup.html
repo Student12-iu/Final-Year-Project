@@ -14,7 +14,7 @@
                 <h1>Asterick</h1>
                 <p>Accessibility · appearance and focus</p>
             </div>
-            <span class="version">0.8.0</span>
+            <span class="version" id="extensionVersion"></span>
         </header>
 
         <section class="hero">
@@ -24,9 +24,9 @@
             <label class="master-toggle" for="focusToggle">
                 <span class="toggle-copy">
                     <strong>Calm Focus Mode</strong>
-                    <small id="focusSubtext">Off · original site styling</small>
+                    <small id="focusSubtext">Checking availability…</small>
                 </span>
-                <input id="focusToggle" type="checkbox">
+                <input id="focusToggle" type="checkbox" disabled>
             </label>
             <div id="status" class="status" role="status">Connecting to this tab…</div>
         </section>
@@ -133,7 +133,7 @@
             <p class="helper warning-note">These are user-controlled adjustments, not a clinically calibrated colour-blindness correction. Try the presets and keep the one that makes your page easier to distinguish.</p>
         </section>
 
-        <section class="panel-section" id="genericFocusOptions">
+        <section class="panel-section" id="genericFocusOptions" hidden>
             <div class="section-heading">
                 <h3>Calm Focus</h3>
                 <span class="section-caption">Separate from colour controls</span>

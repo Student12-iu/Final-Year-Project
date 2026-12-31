@@ -25,7 +25,7 @@ test("Calm Focus reflows Pay services, filters late arrivals, and restores Amazo
     const protocol = await context.browser().newBrowserCDPSession();
     const { id } = await protocol.send("Extensions.loadUnpacked", {path: path.resolve(__dirname, "..")});
     const worker = context.serviceWorkers().find(w => w.url().includes(id)) || await context.waitForEvent("serviceworker");
-    const toggle = value => worker.evaluate(on => chrome.storage.local.set({asterickFocusMode: on}), value);
+    const toggle = value => worker.evaluate(on => chrome.storage.local.set({"asterickFocusMode:Amazon": on}), value);
     const page = await context.newPage();
     const services = [
         group("Travel", [service("Flights", "/flights"), service("Trains", "/train-tickets")], 4),

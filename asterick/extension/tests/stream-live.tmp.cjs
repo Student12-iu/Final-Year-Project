@@ -6,7 +6,7 @@ const path=require("node:path");
  const cdp=await ctx.browser().newBrowserCDPSession();
  await cdp.send("Extensions.loadUnpacked",{path:process.cwd()});
  const worker=ctx.serviceWorkers()[0]||await ctx.waitForEvent("serviceworker");
- await worker.evaluate(()=>chrome.storage.local.set({asterickFocusMode:true}));
+ await worker.evaluate(()=>chrome.storage.local.set({"asterickFocusMode:YouTube":true}));
  const p=await ctx.newPage();
  await p.setViewportSize({width:1908,height:952});
  await p.route("**/*",r=>{

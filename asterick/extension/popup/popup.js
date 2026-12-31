@@ -1,9 +1,10 @@
 /* ==========================================================
-   ASTERICK 0.8.0 — VISUAL ADJUSTMENTS
+   ASTERICK — VISUAL ADJUSTMENTS AND CALM FOCUS
    ========================================================== */
 "use strict";
 
 const $ = id => document.getElementById(id);
+$("extensionVersion").textContent = chrome.runtime.getManifest().version;
 const focusToggle = $("focusToggle");
 const focusSubtext = $("focusSubtext");
 const focusStrength = $("focusStrength");
@@ -99,6 +100,10 @@ async function sendPage(message) {
 }
 
 function updateFocusCopy(enabled) {
+    if (focusToggle.disabled) {
+        focusSubtext.textContent = "Available on Amazon, YouTube, Wikipedia and Times of India.";
+        return;
+    }
     if (site) {
         const page = view === "wiki" ? "article" : view.split("-").pop();
         focusSubtext.textContent = enabled
@@ -192,16 +197,25 @@ async function applyFocus(enabled) {
             strength: focusStrength.value,
             treatment: colorTreatment.value
         });
-        if (response && response.success === false) throw new Error(response.error || "Focus Mode update failed.");
-        view = response.view || "";
-        layoutReason = response.reason || "";
-        focusToggle.checked = enabled;
-        updateFocusCopy(enabled);
-        setStatus(enabled ? (site ? focusSubtext.textContent : "Calm Focus is on.") : "Calm Focus is off; original supported styles restored.", "success");
+        showFocusState(response);
+        setStatus(focusToggle.checked ? (site ? focusSubtext.textContent : "Calm Focus is on.") : "Calm Focus is off.", "success");
     } catch (error) {
         focusToggle.checked = !enabled;
         setStatus(friendlyError(error), "error");
     }
+}
+
+function showFocusState(response) {
+    amazonStorefront = Boolean(response.amazonStorefront);
+    site = response.site || "";
+    view = response.view || "";
+    layoutReason = response.reason || "";
+    focusToggle.disabled = response.focusSupported === false;
+    focusToggle.checked = Boolean(response.enabled);
+    $("genericFocusOptions").hidden = focusToggle.disabled || amazonStorefront || Boolean(site);
+    focusStrength.value = response.strength || focusStrength.value;
+    colorTreatment.value = response.treatment || colorTreatment.value;
+    updateFocusCopy(focusToggle.checked);
 }
 
 async function changeFocusOptions() {
@@ -234,10 +248,8 @@ function updateControlsFromPrefs(prefs) {
     $("fontFamily").value = prefs.asterickFont || "";
     $("lineSpacing").value = prefs.asterickLineSpacing ?? 1.4;
     $("letterSpacing").value = prefs.asterickLetterSpacing ?? 0;
-    focusToggle.checked = false;
     focusStrength.value = prefs.asterickFocusStrength || "balanced";
     colorTreatment.value = prefs.asterickColorTreatment || "pastel";
-    updateFocusCopy(focusToggle.checked);
     showOutputValues();
 }
 
@@ -251,26 +263,10 @@ async function syncSettings() {
 
         updateControlsFromPrefs(prefs);
         const response = await sendPage({ type: "ASTERICK_GET_FOCUS_STATE" });
-        if (response?.success) {
-            amazonStorefront = Boolean(response.amazonStorefront);
-            site = response.site || "";
-            view = response.view || "";
-            layoutReason = response.reason || "";
-            $("genericFocusOptions").hidden = amazonStorefront || Boolean(site);
-            focusToggle.checked = response.enabled;
-            focusStrength.value = response.strength || focusStrength.value;
-            colorTreatment.value = response.treatment || colorTreatment.value;
-            updateFocusCopy(response.enabled);
-            focusToggle.disabled = response.focusSupported === false;
-            if (focusToggle.disabled) {
-                $("genericFocusOptions").hidden = true;
-                focusSubtext.textContent = "Available on Amazon, YouTube, Wikipedia and Times of India.";
-            }
-            setStatus("Connected to the active webpage.", "success");
-        } else {
-            setStatus("Settings loaded. Change a control to apply settings to this page.");
-        }
+        showFocusState(response);
+        setStatus("Connected to the active webpage.", "success");
     } catch (error) {
+        focusSubtext.textContent = "Unavailable on this tab.";
         setStatus("Open a regular website, refresh it, then reopen Asterick. " + friendlyError(error), "warning");
     }
 }
@@ -361,6 +357,8 @@ restoreButton.addEventListener("click", async () => {
             asterickLetterSpacing: 0
         });
         await sendPage({ type: "MASTER", value: false });
+        focusToggle.checked = false;
+        updateFocusCopy(false);
         setStatus("Original supported appearance restored.", "success");
     } catch (error) {
         setStatus(friendlyError(error), "error");

@@ -1,5 +1,5 @@
 /* ==========================================================
-   ASTERICK ACCESSIBILITY ASSISTANT 0.8.0 — VISUAL ADJUSTMENTS
+   ASTERICK ACCESSIBILITY ASSISTANT — VISUAL ADJUSTMENTS AND CALM FOCUS
    Dynamic rule-based surface neutralization.
 
    Note: This is a visual simplification engine, not an AI
@@ -1105,7 +1105,7 @@
                 case "FOCUS":
                 case "ASTERICK_SET_FOCUS":
                     setFocusMode(Boolean(message.value), message.strength || focusStrength, true, message.treatment || focusTreatment);
-                    sendResponse({ success: true, enabled: focusActive, focusSupported: Boolean(focusKey), site: sites?.site, view: sites?.type, reason: sites?.reason, strength: focusStrength });
+                    sendResponse(focusState());
                     return false;
 
                 case "FOCUS_STRENGTH":
@@ -1165,7 +1165,7 @@
                     return false;
 
                 case "ASTERICK_GET_FOCUS_STATE":
-                    sendResponse({ success: true, enabled: focusActive, focusSupported: Boolean(focusKey), site: sites?.site, view: sites?.type, reason: sites?.reason, strength: focusStrength, treatment: focusTreatment, visualSettings, amazonStorefront: Boolean(amazonView) });
+                    sendResponse({ ...focusState(), visualSettings });
                     return false;
 
                 default:
@@ -1176,6 +1176,14 @@
             sendResponse({ success: false, error: error?.message || String(error) });
             return false;
         }
+    }
+
+    function focusState() {
+        return {
+            success: true, enabled: focusActive, focusSupported: Boolean(focusKey),
+            site: sites?.site, view: sites?.type, reason: sites?.reason,
+            strength: focusStrength, treatment: focusTreatment, amazonStorefront: Boolean(amazonView)
+        };
     }
 
     chrome.storage.onChanged.addListener((changes, areaName) => {

@@ -1,9 +1,15 @@
-ASTERICK ACCESSIBILITY ASSISTANT 0.8.0 — VISUAL ADJUSTMENTS
+ASTERICK ACCESSIBILITY ASSISTANT 0.11.0 — WIKIPEDIA CALM FOCUS
 =========================================================
 
 INSTALL
 -------
-In chrome://extensions enable Developer mode, click Load unpacked, and select this folder (asterick/extension). After updating the code, reload the extension and refresh the website.
+For an existing installation, reload Asterick in chrome://extensions and refresh the website.
+For a first installation, enable Developer mode, click Load unpacked and select this folder (asterick/extension).
+
+WIKIPEDIA CALM FOCUS
+--------------------
+Open a Wikipedia article and enable Calm Focus Mode in the Asterick popup. Choose Visual chapters or Section map on the page. The popup shows the installed version and the active site. Amazon, YouTube, Wikipedia and Times of India each remember their own setting and start with Calm Focus off.
+See docs/WIKIPEDIA-CALM-FOCUS.md for reading controls and verification steps.
 
 YOUTUBE CALM FOCUS
 ------------------
@@ -34,7 +40,7 @@ The manifest and JavaScript syntax were checked when packaging this build. It ha
 
 ON-DEVICE AI DIAGNOSTICS (DEVELOPER PAGE)
 -----------------------------------------
-This build includes an isolated, reusable Chrome Prompt API adapter in ai/language-model.js and a diagnostic page at ai/diagnostics.html. After copying/replacing the extension files and reloading the existing 0.8.0 entry in chrome://extensions, open:
+This build includes an isolated, reusable Chrome Prompt API adapter in ai/language-model.js and a diagnostic page at ai/diagnostics.html. After reloading the existing Asterick entry in chrome://extensions, open:
 
   chrome-extension://ienfgkkefkjjogfhohcngkocdhdikdba/ai/diagnostics.html
 
@@ -229,8 +235,7 @@ Chrome against the actual page report.
 
 SCANNER DEV 0.5.0 — EXTRACTION AND NORMALIZED PAGE MODEL
 ------------------------------------------------------
-The development scanner milestone is 0.5.0; the extension manifest and original
-working extension version remain 0.8.0. The scanner remains passive and heuristic.
+The development scanner milestone is 0.5.0. The scanner remains passive and heuristic.
 It does not call an AI model, interpret image pixels, or perform OCR.
 
 The content scripts load engine/page-model.js before engine/page-scanner.js. The

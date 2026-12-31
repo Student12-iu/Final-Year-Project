@@ -186,10 +186,12 @@ test("Amazon glass view follows native controls, updates and restores", async t 
     const other = await ctx.newPage();
     await other.route("https://shop.example.test/", route => route.fulfill({contentType:"text/html", body:"<main>Example shop</main>"}));
     await other.goto("https://shop.example.test/");
-    await other.locator("html.asterick-calm-mode").waitFor();
-    assert.equal(await other.locator(".asterick-amazon-glass").count(), 0);
+    await other.locator("#asterick-host").waitFor({state:"attached"});
+    assert.equal(await other.locator("#af-toggle").isDisabled(), true);
+    assert.equal(await other.locator(".asterick-calm-mode, .asterick-amazon-glass").count(), 0);
     await widget.locator("#af-toggle").uncheck();
-    await other.locator("html.asterick-calm-mode").waitFor({state:"detached"});
+    await theme.waitFor({state:"detached"});
+    assert.equal(await other.locator(".asterick-calm-mode, .asterick-amazon-glass").count(), 0);
     assert.equal(await surface.evaluate(el => getComputedStyle(el).backgroundImage), original);
     assert.equal(await page.getByRole("button", {name: "Show all offers"}).count(), 0);
     await page.getByRole("link", {name: "Seasonal offer"}).waitFor();
