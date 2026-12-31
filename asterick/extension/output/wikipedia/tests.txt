@@ -1,22 +1,31 @@
-✔ Clear disables colour replacement in storage and on the active page (14.94937ms)
-✔ popup reads widget contrast while retaining legacy preference support (13.024529ms)
-✔ opening the popup on an existing tab injects all manifest scripts in order (3.891212ms)
-✔ scanner recovery restores missing dependencies and refreshes an incomplete cached report (11.061754ms)
-✔ article records retain headline, paragraph boundaries, and evidence (6.007916ms)
-✔ page representation groups repeated valid ASINs and ignores invalid ASINs (0.790056ms)
-✔ article text and component summaries are bounded (0.267345ms)
-✔ Gallery, branches, citations, image zoom and native reading (3164.976513ms)
-✔ Filter, native sort, merged rows and complete undo (947.160609ms)
-✔ Country filters include unranked territories without changing numbered positions (1082.666043ms)
-✔ Updates and route guards, keyboard controls, no duplicate UI (2236.4182ms)
-✔ Standalone charts stay intact and are reachable through Media (1017.950075ms)
-✔ Portal and search keep the original forms, suggestions and results (1740.925192ms)
-✔ Opt-ins stay independent for all four sites, other hosts stay off (2751.409598ms)
-ℹ tests 14
+✔ Clear disables colour replacement in storage and on the active page (4.935416ms)
+✔ popup reads widget contrast while retaining legacy preference support (3.438876ms)
+✔ opening the popup on an existing tab injects all manifest scripts in order (2.004632ms)
+✔ scanner recovery restores missing dependencies and refreshes an incomplete cached report (4.151177ms)
+✔ article records retain headline, paragraph boundaries, and evidence (1.818803ms)
+✔ page representation groups repeated valid ASINs and ignores invalid ASINs (0.593552ms)
+✔ article text and component summaries are bounded (0.261442ms)
+✔ Gallery, branches, citations, image zoom and native reading (708.04837ms)
+✔ Filter, native sort, merged rows and complete undo (421.70862ms)
+✔ Country filters include unranked territories without changing numbered positions (531.045295ms)
+✔ Updates and route guards, keyboard controls, no duplicate UI (780.238437ms)
+✔ Standalone charts stay intact and are reachable through Media (281.239252ms)
+✔ Portal and search keep the original forms, suggestions and results (475.460507ms)
+✔ Opt-ins stay independent for all four sites, other hosts stay off (678.755412ms)
+✔ Chapter previews, larger type, Enter and unmodified source citations (215.7385ms)
+✔ Search filters titles and snippets, clears on List and preserves native search (328.733781ms)
+✔ Language lookup and empty search keep Wikipedia in charge of submission (366.110568ms)
+✔ Category and all-pages links stay in the native directory (369.1258ms)
+✔ Read-only navigation for help, portal, project, and file pages (734.856312ms)
+✔ Discussion and history avoid indexing content, edits and private surfaces stay off (874.697934ms)
+✔ Find a source and jump to the untouched citation, with a return to chapters (240.955292ms)
+✔ Disambiguation offers local article destinations without copying external links (182.308752ms)
+✔ Escape closes a populated source search and arrows move between photos (236.747435ms)
+ℹ tests 23
 ℹ suites 0
-ℹ pass 14
+ℹ pass 23
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 13723.720305
+ℹ duration_ms 7745.506561
