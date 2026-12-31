@@ -14,6 +14,33 @@
         const str = node.innerText?.replace(/\s+/g, " ").trim() || "";
         return str.length <= limit ? str : str.slice(0, limit - 1) + "…";
     }
+    // Trim only the local preview. Keep notes, pronunciation and links in the article.
+    function excerpt(node) {
+        if (!node || node.closest(ignore) || node.querySelector(privateNodes)) return "";
+        const copy = node.cloneNode(true);
+        for (const n of all(copy, "sup.reference,.mw-ref,.ext-phonos,.mw-editsection,style,script,.noprint,[hidden],[aria-hidden=true]")) n.remove();
+        const str = copy.textContent.replace(/\s+/g," ").replace(/\s*\(\s*\)/g,"").replace(/\s+([,.;])/g,"$1").trim();
+        if (str.length <= 260) return str;
+        const cut = str.slice(0,260);
+        const end = cut.lastIndexOf(". ");
+        return end > 80 ? cut.slice(0,end+1) : cut.replace(/\s+\S*$/,"") + "…";
+    }
+    function chapterIcon(name) {
+        const icon = document.createElementNS("http://www.w3.org/2000/svg","svg");
+        icon.setAttribute("viewBox","0 0 48 48");
+        icon.setAttribute("aria-hidden","true");
+        const line = document.createElementNS(icon.namespaceURI,"path");
+        const shapes = [
+            [/geograph|climate|environment|भूगोल/i,"M3 38 17 13 30 38ZM24 26 32 14 46 38H30M13 21l4 3 4-3M36 5a4 4 0 1 0 .01 0"],
+            [/populat|demograph|statistics|econom/i,"M6 40h36M10 34V23h6v11M21 34V13h6v21M32 34V6h6v28"],
+            [/history|historical|इतिहास/i,"M5 17 24 6l19 11ZM6 41h36M9 36h30M12 22v10m8 0V22m8 0v10m8 0V22"],
+            [/reference|source|link|reading/i,"M14 6h23v36H11a4 4 0 0 1 0-8h26M7 38V11a5 5 0 0 1 5-5M15 15h14m-14 7h10"]
+        ];
+        line.setAttribute("d",shapes.find(([pattern])=>pattern.test(name))?.[1] ||
+            "M24 13Q14 7 4 10v27q10-3 20 3 10-6 20-3V10q-10-3-20 3v27M10 18l8 1m-8 6 8 1m12-7 8-1m-8 8 8-1");
+        icon.append(line);
+        return icon;
+    }
     function el(tag, cls, content) {
         const item = document.createElement(tag);
         if (cls) item.className = "aw-" + cls;
@@ -144,7 +171,7 @@
                 continue;
             } else if (node.tagName === "P") {
                 if (!entry.blurb && !node.closest("table,figure,.hatnote,.shortdescription,.mw-empty-elt")) {
-                    entry.blurb = text(node, 230);
+                    entry.blurb = excerpt(node);
                 }
             } else if (node.tagName === "IMG" && media.length < 160) {
                 const url = imageURL(node);
@@ -266,7 +293,7 @@
         const body = el("div","body");
         const title = el("strong","brand","✦  Calm Focus");
         const toggle = button("Read", () => chooseMode("read"));
-        const gallery = button("Gallery", () => chooseMode("gallery"));
+        const gallery = button("Visual chapters", () => chooseMode("gallery"));
         const map = button("Section map", () => chooseMode("map"));
         const reset = button("Restore original", restore, "restore");
         modes.append(gallery,map,toggle);
@@ -310,6 +337,11 @@
             selected = null;
             draw();
         }
+        finder.addEventListener("keydown", e => {
+            if (e.isComposing || e.key !== "Enter" || !selected) return;
+            e.preventDefault();
+            go(selected.target);
+        });
         finder.addEventListener("input", () => { start = 0; selected = null; draw(); });
 
         function showMedia(index) {
@@ -347,15 +379,28 @@
             info.replaceChildren();
             if (!row) return;
             const copy = el("div","copy");
-            copy.append(el("strong","topic",row.name));
+            const number = String(start + all(deck,"button").findIndex(b => b.getAttribute("aria-pressed") === "true") + 1).padStart(2,"0");
+            copy.append(el("span","eyebrow",number + "  /  Selected preview"), el("strong","topic",row.name));
             if (row.blurb) copy.append(el("p","summary",row.blurb));
             if (row.children.length) {
                 const links = el("div","actions");
                 for (const child of row.children) links.append(button(child.name, () => go(child.target),"child"));
                 copy.append(links);
             }
-            info.append(copy, button(page.type === "wiki-search" ? "Go to result →" : "Read section →",
+            copy.append(button(page.type === "wiki-search" ? "Go to result →" : "Read section →",
                 () => go(row.target),"primary"));
+            info.append(copy);
+            const index = row.image ? model.media.findIndex(m => m.url === row.image) : -1;
+            if (index >= 0) {
+                const zoom = button("", () => showMedia(index), "thumb");
+                const photo = el("img","preview");
+                photo.alt = model.media[index].caption;
+                photo.loading = "lazy";
+                photo.addEventListener("error", () => zoom.remove());
+                photo.src = row.image;
+                zoom.append(photo,el("span","enlarge","Enlarge image"));
+                info.append(zoom);
+            }
         }
 
         // Use real measured centres so lines meet the buttons after zoom,
@@ -410,6 +455,7 @@
                 },mode === "map" ? "node" : "tile");
                 card.setAttribute("aria-pressed",String(row === selected));
                 if (mode === "gallery") {
+                    card.append(chapterIcon(row.name));
                     if (row.image) {
                         const image = el("img","photo");
                         if (/\.svg|[_.-](?:map|chart|diagram|graph)[_.-]/i.test(row.image)) {

@@ -213,3 +213,18 @@ test("Opt-ins stay independent for all four sites, other hosts stay off",async t
         assert.equal(await p.locator("[data-asterick-calm],.asterick-amazon-glass,.asterick-calm-mode").count(),0);
     }
 });
+
+test("Chapter previews, larger type, Enter and unmodified source citations",async t=>{
+    const p=await open(t,wiki+"Pune",example.replace("Plateau","Plateau<sup class=reference>[99]</sup>"));
+    await p.evaluate(()=>mode(true));
+    assert.ok(await p.locator(".mw-parser-output p").first().evaluate(n=>parseFloat(getComputedStyle(n).fontSize)>=19));
+    assert.doesNotMatch(await p.locator(".aw-summary").innerText(),/99/);
+    await p.locator(".aw-thumb").click();
+    await p.locator(".aw-viewer").waitFor();
+    await p.keyboard.press("Escape");
+    await p.locator(".aw-shell input").fill("fort");
+    await p.keyboard.press("Enter");
+    assert.equal(await p.evaluate(()=>document.activeElement.id),"Fort");
+    await p.evaluate(()=>mode(false));
+    assert.equal(await p.locator(".reference").textContent(),"[99]");
+});

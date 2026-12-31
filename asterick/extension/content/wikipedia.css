@@ -254,3 +254,70 @@ html[data-asterick-calm=wiki] [data-asterick-view=wiki] table.wikitable {
     & tbody > tr:first-child:has(>th):not(:has(>td)) > th {position:sticky;top:0;z-index:1;background:var(--cf-bg);color:var(--cf-ink)}
     & tbody > tr[data-asterick-number]::before {content:attr(data-asterick-number)!important}
 }
+
+/* A shared reading scale, including skins that reduce the root font size. */
+html[data-asterick-calm^="wiki"] {
+    --aw-body:max(19px,1.19rem);
+    --aw-control:max(16px,1rem);
+    & :is(.aw-shell,.aw-viewer,.aw-tools) {
+        font-size:var(--aw-control);
+        & :is(button,input,select) {font-size:var(--aw-control);min-height:44px}
+        & .aw-count {font-size:max(15px,.95rem)}
+        & .aw-brand {font-size:max(21px,1.3rem)}
+        & .aw-filter::placeholder {color:var(--cf-note);opacity:1}
+        & .aw-filter {min-width:min(100%,160px)}
+    }
+    & .aw-shell {
+        & .aw-deck {gap:12px}
+        & .aw-gallery {grid-auto-rows:minmax(clamp(140px,19cqi,195px),auto)}
+        & .aw-tile {gap:4px}
+        & .aw-tile .aw-name {font-size:clamp(21px,2.9cqi,29px)}
+        & .aw-tile .aw-number {font-size:15px}
+        & .aw-tile:has(img)::after {background:linear-gradient(0deg,#031b1afc,#031b1ab5 40%,#031b1a05 92%)}
+        & .aw-tile:has(img) :is(.aw-number,.aw-name) {text-shadow:0 1px 4px #001614}
+        & .aw-tile > svg {width:clamp(36px,6cqi,62px);align-self:center;margin:auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+        & .aw-tile:has(img) > svg {display:none}
+        & .aw-tile[aria-pressed=true]::before {position:absolute;inset-block-start:10px;inset-inline-end:10px;z-index:1}
+        & .aw-map {min-height:310px;grid-template-areas:"one hub two" "one hub three" "four hub three" "four hub five";grid-template-columns:minmax(0,1fr) minmax(0,.92fr) minmax(0,1fr)}
+        & .aw-map .aw-hub {font-size:clamp(24px,3.5cqi,34px);max-width:190px}
+        & .aw-map .aw-node {min-height:56px}
+        & .aw-node .aw-name {font:500 max(18px,1.12rem)/1.4 system-ui,sans-serif}
+        & .aw-info {gap:22px;align-items:center}
+        & .aw-copy {flex:1 1 55%}
+        & .aw-eyebrow {display:block;letter-spacing:.12em;font-weight:700;color:var(--cf-focus);font-size:max(13px,.825rem);text-transform:uppercase}
+        & .aw-topic {display:block;margin-top:6px;font-size:clamp(26px,3.4cqi,35px)}
+        & .aw-info .aw-summary {color:var(--cf-ink);font:var(--aw-body)/1.65 var(--aw-font)}
+        & .aw-info .aw-primary {margin-top:14px;padding-inline:1.25em;font-weight:600}
+        & .aw-info .aw-thumb {flex:1 1 33%;padding:5px;overflow:hidden;text-align:center}
+        & .aw-preview {display:block;max-height:206px;object-fit:contain;width:100%;border-radius:6px;background:var(--cf-bg)}
+        & .aw-enlarge {display:block;padding:6px 0 2px;color:var(--cf-action)}
+        @container(max-width:640px) {
+            & .aw-info {display:block}
+            & .aw-info .aw-thumb {width:100%;margin-top:16px}
+            & .aw-map {min-height:0}
+            & .aw-modes {width:100%;order:3}
+            & .aw-modes button {flex:auto;padding-inline:6px}
+            & .aw-tile .aw-name {font-size:19px}
+        }
+    }
+    & [data-asterick-view=wiki] {
+        font-size:var(--aw-body);line-height:1.78;max-inline-size:76ch;
+        & :is(p,blockquote) {line-height:inherit;margin-bottom:1.1em}
+        & :is(h2,h3,h4) {line-height:1.35}
+        & :is(.reflist,.references,figcaption,.thumbcaption) {font-size:var(--aw-control);line-height:1.65}
+        & .reflist .references {font-size:inherit}
+        & :is(.reference,.mw-ref) {font-size:.79em}
+        & :is(.wikitable,.infobox) {font-size:var(--aw-control);line-height:1.55}
+        & .wikitable :is(td,th) {padding:.55em .75em}
+        & .wikitable[data-asterick-wide] {font-size:max(18px,1.125rem)}
+    }
+    & [data-asterick-view=wiki-home] {font-size:var(--aw-body);line-height:1.68}
+    & #vector-toc {font-size:var(--aw-control);line-height:1.5}
+    @media(min-width:1100px) {
+        & #vector-toc.vector-toc {background:#103d38;border-radius:14px;border:0;padding:14px;color:#fff}
+        & #vector-toc.vector-toc :is(.vector-pinnable-header-label,.vector-toc-heading,.vector-toc-text,.vector-toc-link,a) {color:#f4fcf6;font-size:16px;line-height:1.5}
+        & #vector-toc.vector-toc .vector-toc-link {padding:5px 7px}
+        & #vector-toc.vector-toc .vector-toc-link:is(:hover,[aria-current],:focus-visible) {background:#235b52;border-radius:6px}
+        & #vector-toc.vector-toc :is(.vector-toc-toggle,.vector-pinnable-header-toggle-button) {background:#e2eee6;color:#103d38}
+    }
+}
