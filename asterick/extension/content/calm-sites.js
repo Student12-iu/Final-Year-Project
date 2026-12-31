@@ -49,7 +49,7 @@
     }
 
     const detectors = {};
-    let current, controller, observer, timer, frame, notify;
+    let current, controller, observer, timer, frame, notify, restoreOriginal;
     const dirty = new Set();
     function dispose() {
         current?.cleanup?.();
@@ -67,6 +67,11 @@
             const next = detectors[site]?.(location.pathname, changed);
             if (next?.root !== current?.root || next?.type !== current?.type) {
                 restore = anchor();
+                // A replacement may be a clone of the marked Wikipedia root.
+                if (site === "Wikipedia" && current && next?.root !== current.root &&
+                    next?.root.getAttribute("data-asterick-view") === current.type) {
+                    next.root.removeAttribute("data-asterick-view");
+                }
                 dispose();
                 if (next?.root.isConnected) {
                     current = {type: next.type, root: next.root, render: next.render,
@@ -100,7 +105,9 @@
         for (const record of records) {
             const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
             if (!el || el.closest("#asterick-host,[data-asterick-owned],#movie_player,ytd-player,ytd-video-preview,[contenteditable],textarea")) continue;
-            if (record.type === "characterData" && !el.closest("h2,h3")) continue;
+            if (record.type === "characterData" && !el.closest("h2,h3,.mw-search-result-heading,#firstHeading")) continue;
+            if (site === "Wikipedia" && record.type === "attributes" && record.attributeName === "class" &&
+                el.closest("#vector-toc,#toc,.vector-header-container,.mw-editsection,.mw-references-wrap")) continue;
             if (record.type === "childList" && [...record.addedNodes, ...record.removedNodes]
                 .every(n => n.nodeType === 1 && n.matches("[data-asterick-owned],#asterick-host"))) continue;
             queue(el);
@@ -111,7 +118,8 @@
     window.AsterickSites = {
         site,
         get type() { return current?.type || ""; },
-        setEnabled(enabled, callback) {
+        setEnabled(enabled, callback, restore) {
+            restoreOriginal = restore;
             if (enabled === !!controller) return;
             notify = callback;
             if (!enabled) {
@@ -150,22 +158,30 @@
     };
 
     detectors.Wikipedia = (path, changed) => {
-        if (!/^\/wiki\/[^:]+$/.test(path) || /%3a/i.test(path) ||
-            /[?&](action|diff|oldid|search|veaction)=/i.test(location.search) ||
-            document.querySelector("body.mw-disambig, #disambigbox, .mw-disambig-page, .page-Main_Page, #mp-topbanner, .mw-specialpage") ||
-            (document.body.matches('[class*="ns-"]') && !document.body.matches(".ns-0"))) return;
-        const root = single(document, "#mw-content-text .mw-parser-output");
-        const title = single(document, "h1#firstHeading");
-        if (!root || !title || !root.querySelector("p") || !(title.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
-        // Late image attributes and citation previews cannot change the heading index.
-        if (current?.root === root && changed.length && changed.length < 32 &&
-            changed.every(el => el !== document && root.contains(el) && el.matches("img,sup.reference"))) {
-            return {root,type:"wiki"};
+        const next = window.AsterickWiki?.detect(path, changed, current);
+        if (!next || !next.headings) return next;
+        if (current?.root === next.root && current.type === next.type) return next;
+
+        const contents = wikiContents();
+        const explorer = window.AsterickWiki.create(() => restoreOriginal?.());
+        let resetContents;
+        function cleanup() {
+            explorer.close();
+            resetContents?.();
         }
-        const headings = all(root, "h2,h3").filter(h => !h.closest("table,nav,aside,figure,[hidden],.navbox,.mw-collapsed,[contenteditable]") && visible(h));
-        if (!headings.length && root.querySelectorAll("p").length < 2) return;
-        return {type: "wiki", root, headings,
-            render: current?.root === root ? current.render : wikiContents()};
+        next.render = state => {
+            if (state.headings) {
+                try {
+                    if (state.type === "wiki") resetContents = contents(state);
+                    explorer.update(state);
+                } catch (error) {
+                    cleanup();
+                    throw error;
+                }
+            }
+            return cleanup;
+        };
+        return next;
     };
 
     function wikiContents() {
@@ -219,7 +235,7 @@
             if (!toc && sections.length < 3) return reset;
             if (!toc && !nav) {
                 nav = owned("details", "contents");
-                nav.open = root.parentElement.clientWidth >= 1040;
+                nav.open = false;
                 const summary = document.createElement("summary");
                 summary.textContent = "Contents";
                 list = document.createElement("nav");

@@ -34,6 +34,10 @@
 
     const amazonView = window.AsterickAmazonView;
     const sites = window.AsterickSites;
+    // A legacy global opt-in is not permission to change a different site.
+    const focusSite = amazonView ? "Amazon" : sites?.site;
+    const focusKey = ["Amazon", "YouTube", "Wikipedia", "Times of India"].includes(focusSite)
+        ? "asterickFocusMode:" + focusSite : null;
     function siteStatus() {
         if (sites.reason) return sites.reason;
         if (!sites.type) return "Original layout kept on this page";
@@ -447,7 +451,7 @@
         const wasActive = focusActive;
         const previousStrength = focusStrength;
         const previousTreatment = focusTreatment;
-        focusActive = Boolean(enabled);
+        focusActive = Boolean(focusKey && enabled);
         focusStrength = ["gentle", "balanced", "strong"].includes(strength) ? strength : "balanced";
         focusTreatment = ["pastel", "muted"].includes(treatment) ? treatment : "pastel";
 
@@ -498,9 +502,9 @@
             }
         }
 
-        if (save && chrome?.storage?.local) {
+        if (save && focusKey && chrome?.storage?.local) {
             chrome.storage.local.set({
-                asterickFocusMode: focusActive,
+                [focusKey]: focusActive,
                 asterickFocusStrength: focusStrength,
                 asterickColorTreatment: focusTreatment
             }).catch(error => console.debug("Asterick preference save failed", error));
@@ -947,10 +951,13 @@
             <div class="small">For custom colour replacement, highlight cues, image sharpness and shadows, open the Asterick toolbar popup.</div>
             <div class="status" id="af-status" role="status">Calm Focus is off.</div>
         `;
-        if (amazonView || sites) {
-            for (const id of ["af-strength", "af-treatment"]) {
-                panel.querySelector("#" + id).closest(".row").style.display = "none";
-            }
+        if (!focusKey) {
+            panel.querySelector("#af-toggle").disabled = true;
+            panel.querySelector("#af-toggle").closest(".row").querySelector(".small").textContent =
+                "Available on Amazon, YouTube, Wikipedia and Times of India.";
+        }
+        for (const id of ["af-strength", "af-treatment"]) {
+            panel.querySelector("#" + id).closest(".row").style.display = "none";
         }
         wrapper.append(panel, fab);
         shadow.appendChild(wrapper);
@@ -1098,7 +1105,7 @@
                 case "FOCUS":
                 case "ASTERICK_SET_FOCUS":
                     setFocusMode(Boolean(message.value), message.strength || focusStrength, true, message.treatment || focusTreatment);
-                    sendResponse({ success: true, enabled: focusActive, site: sites?.site, view: sites?.type, reason: sites?.reason, strength: focusStrength });
+                    sendResponse({ success: true, enabled: focusActive, focusSupported: Boolean(focusKey), site: sites?.site, view: sites?.type, reason: sites?.reason, strength: focusStrength });
                     return false;
 
                 case "FOCUS_STRENGTH":
@@ -1150,7 +1157,7 @@
 
                 case "MASTER":
                     if (!message.value) {
-                        setFocusMode(false, "balanced", false, "pastel");
+                        setFocusMode(false, "balanced", true, "pastel");
                         applyVisualAdjustments({ ...DEFAULT_VISUAL_SETTINGS }, false);
                         resetTypography();
                     }
@@ -1158,7 +1165,7 @@
                     return false;
 
                 case "ASTERICK_GET_FOCUS_STATE":
-                    sendResponse({ success: true, enabled: focusActive, site: sites?.site, view: sites?.type, reason: sites?.reason, strength: focusStrength, treatment: focusTreatment, visualSettings, amazonStorefront: Boolean(amazonView) });
+                    sendResponse({ success: true, enabled: focusActive, focusSupported: Boolean(focusKey), site: sites?.site, view: sites?.type, reason: sites?.reason, strength: focusStrength, treatment: focusTreatment, visualSettings, amazonStorefront: Boolean(amazonView) });
                     return false;
 
                 default:
@@ -1173,10 +1180,8 @@
 
     chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName !== "local") return;
-        if (changes.asterickFocusMode || changes.asterickFocusStrength || changes.asterickColorTreatment) {
-            const enabled = changes.asterickFocusMode
-                ? Boolean(changes.asterickFocusMode.newValue)
-                : focusActive;
+        if (focusKey && changes[focusKey]) {
+            const enabled = Boolean(changes[focusKey].newValue);
             const strength = changes.asterickFocusStrength
                 ? changes.asterickFocusStrength.newValue
                 : focusStrength;
@@ -1213,7 +1218,7 @@
 
         const startupRevision = focusRevision;
         chrome.storage.local.get([
-            "asterickFocusMode",
+            ...(focusKey ? [focusKey] : []),
             "asterickFocusStrength",
             "asterickColorTreatment",
             "asterickContrast",
@@ -1226,7 +1231,7 @@
         ]).then(prefs => {
             // A popup or storage change can arrive before the startup read.
             if (focusRevision === startupRevision) setFocusMode(
-                Boolean(prefs.asterickFocusMode),
+                Boolean(focusKey && prefs[focusKey]),
                 prefs.asterickFocusStrength || "balanced",
                 false,
                 prefs.asterickColorTreatment || "pastel"

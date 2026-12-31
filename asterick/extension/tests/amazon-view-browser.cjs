@@ -177,7 +177,7 @@ test("Amazon glass view follows native controls, updates and restores", async t 
     assert.equal(await page.locator("[data-asterick-cutout]").count(), 0);
     assert.equal(await page.locator(".s-image").first().getAttribute("src"), photoUrl);
     assert.equal(await page.locator("#twotabsearchtextbox").isVisible(), true);
-    assert.equal(await worker.evaluate(async () => (await chrome.storage.local.get("asterickFocusMode")).asterickFocusMode), false);
+    assert.equal(await worker.evaluate(async () => (await chrome.storage.local.get("asterickFocusMode:Amazon"))["asterickFocusMode:Amazon"]), false);
     await page.goto("https://www.amazon.in/");
     const widget = page.locator("#asterick-host");
     await widget.locator(".fab").click();

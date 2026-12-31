@@ -157,7 +157,7 @@ test("private descendants, labels, document context and sensitive routes", async
         '<article><h1>Title</h1><p>' + prose.repeat(4) + '<span contenteditable>CANARY</span></p></article>' +
         '<button aria-labelledby=d>Go</button><table><tr><td><textarea>CANARY</textarea><a href="/file.pdf?token=CANARY">PDF</a></td></tr></table></main>');
     await p.focusMode(true);
-    await p.locator("html.asterick-calm-mode").waitFor({state:"attached"});
+    assert.equal(await p.locator("html.asterick-calm-mode").count(),0);
     const report = async () => (await p.send("ASTERICK_RUN_PAGE_SCAN")).report;
     const safe = await report();
     assert.ok(safe.components.length);
@@ -639,7 +639,7 @@ test("YouTube centered Home survives reload, delayed data, native return and ren
     assert.equal(await shell.locator(".ay-pick").count(),12);
     await shell.locator(".ay-feed").click();
     await p.getByRole("link",{name:"Unsorted item"}).waitFor();
-    assert.equal(await worker.evaluate(async()=> (await chrome.storage.local.get("asterickFocusMode")).asterickFocusMode),true);
+    assert.equal(await worker.evaluate(async()=> (await chrome.storage.local.get("asterickFocusMode:YouTube"))["asterickFocusMode:YouTube"]),true);
     await p.reload();
     await p.view("yt-home");
     await verifyWorkspace(p);
@@ -1376,129 +1376,16 @@ test("YouTube study panel across viewport sizes", async t=>{
     }
 });
 
-const railUrl = "https://www.irctc.co.in/nget/";
-test("IRCTC nested station controls and floating date label", async t => {
-    const p = await open(t,railUrl+"train-search",`
-        <app-jp-input><form>
-        <span><p-autocomplete id=origin formcontrolname=origin><input name=origin></p-autocomplete><label>From</label></span>
-        <span><p-autocomplete id=destination><input></p-autocomplete><label>To</label></span>
-        <span><p-calendar id=jDate><input></p-calendar><label>Date</label></span>
-        <button type=submit>Search</button></form></app-jp-input>`);
-    await p.focusMode(true);
-    await p.view("rail-search");
-    await p.locator("#destination").evaluate(n=>n.removeAttribute("id"));
-    await p.view(null);
-    assert.equal((await p.send("ASTERICK_RUN_PAGE_SCAN")).report.components.length,0);
-});
-const form = `<main><h1>Find trains</h1><form>
-    <fieldset><legend>Stations</legend>
-    <label>From<input name=origin role=combobox aria-controls=choices></label>
-    <button type=button id=swap>Swap</button><label>To<input name=destination role=combobox aria-controls=choices></label></fieldset>
-    <fieldset><legend>Journey</legend><label>Date<input name=journeyDate aria-controls=calendar></label>
-    <label>Class<select><option>SL</option><option>2A</option></select></label>
-    <label>Quota<select><option>General</option><option>Priority</option></select></label></fieldset>
-    <label><input type=checkbox>Accessible berth</label><p role=alert></p><button type=submit>Search</button>
-    </form></main><div id=choices role=listbox hidden><div role=option>North A</div><div role=option>North B</div></div>
-    <div id=calendar hidden><button>16 March</button></div>
-    <script>
-    const [from,to,date] = document.querySelectorAll("input");
-    window.submits = 0;
-    document.querySelector("form").onsubmit = e => {
-        e.preventDefault(); submits++;
-        document.querySelector("[role=alert]").textContent="Choose a later date";
-    };
-    for(const field of [from,to]) field.onkeydown = e => {
-        if(e.key==="ArrowDown") choices.hidden=false;
-        if(e.key==="Enter"){e.preventDefault();field.value=choices.children[field===from?0:1].textContent;choices.hidden=true;}
-    };
-    swap.onclick = () => [to.value,from.value]=[from.value,to.value];
-    date.onclick = () => calendar.hidden=false;
-    calendar.onclick = () => {date.value="16/03";calendar.hidden=true;};
-    </script>`;
-const train = i => `<app-train-avl-enq><div class=train-heading>Coastal Express 10${i}</div>
-    <div class=journey><time>North A · 16 Mar 22:0${i}</time><span>Overnight</span><time>North B · 17 Mar 06:0${i}</time></div>
-    <div class=availability>2A · ₹${i}00 · 16 Mar <span role=status>${i===1?"RAC":"Loading"}</span></div>
-    <button disabled>Book ${i}</button></app-train-avl-enq>`;
-const trains = '<style>app-train-list,app-train-avl-enq{display:block}</style><main><h1>North A to North B</h1><app-train-list>'+train(1)+train(2)+'</app-train-list></main>';
-for (const width of [1440,390]) {
-    test("IRCTC form preserves native events and excludes login " + width, async t => {
-        const p = await open(t,railUrl+"train-search",form,width);
-        await p.capture("rail-search-native");
-        await p.focusMode(true);
-        await p.view("rail-search");
-        await p.capture("rail-search-on");
-        await checkWidths(p);
-        const stations = p.getByRole("combobox").and(p.locator("input"));
-        for (const field of await stations.all()) {
-            await field.press("ArrowDown");
-            await field.press("Enter");
-        }
-        await p.locator("#swap").click();
-        assert.equal(await stations.first().inputValue(),"North B");
-        await p.locator("form select").first().selectOption("2A");
-        await p.locator("form select").last().selectOption("Priority");
-        await p.getByLabel("Date").click();
-        await p.focusMode(false);
-        await p.getByText("16 March").click();
-        await p.capture("rail-search-restored");
-        await p.focusMode(true);
-        await p.getByText("Search",{exact:true}).click();
-        assert.equal(await p.evaluate(()=>submits),1);
-        assert.deepEqual(await p.locator("form select").evaluateAll(nodes=>nodes.map(n=>n.value)),["2A","Priority"]);
-        assert.equal(await p.getByRole("alert").textContent(),"Choose a later date");
-        await p.evaluate(()=>{
-            const modal = document.createElement("dialog");
-            modal.innerHTML="<h1>CANARY</h1><input type=password value=CANARY>";
-            document.body.append(modal);
-            modal.showModal();
-        });
-        await p.view(null);
-        for (const type of ["ASTERICK_GET_PAGE_SCAN","ASTERICK_RUN_PAGE_SCAN"]) {
-            const {report} = await p.send(type);
-            assert.deepEqual(report.components,[]);
-            assert.doesNotMatch(JSON.stringify(report),/CANARY|North B/);
-        }
-        assert.equal(await p.evaluate(()=>document.activeElement.type),"password");
-        await p.keyboard.press("Escape");
-        await p.view("rail-search");
-        assert.equal(await p.getByLabel("Date").inputValue(),"16/03");
-        await p.evaluate(()=>history.pushState({},"","/nget/booking/passenger-input"));
-        await p.view(null);
-    });
-    test("IRCTC overnight records stay together " + width, async t => {
-        const p = await open(t,railUrl+"booking/train-list",trains,width);
-        await p.capture("rail-list-native");
-        await p.focusMode(true);
-        await p.view("rail-list");
-        await p.capture("rail-list-on");
-        await checkWidths(p);
-        await p.evaluate(()=>{
-            const list = document.querySelector("app-train-list");
-            const row = list.lastElementChild;
-            window.action = row.querySelector("button");
-            row.querySelector("[role=status]").textContent = "WL 5";
-            list.prepend(row);
-        });
-        await p.focusMode(false);
-        await p.capture("rail-list-restored");
-        const first = p.locator("app-train-avl-enq").first();
-        assert.match(await first.textContent(),/102.*22:02.*17 Mar 06:02.*2A · ₹200 · 16 Mar WL 5.*Book 2/s);
-        assert.ok(await first.evaluate(el=>el.querySelector("button")===action && action.disabled));
-        assert.equal(await p.locator("app-train-list button").count(),2);
-        await p.focusMode(true);
-        await first.evaluate(el=>{
-            el.querySelector("time").textContent = "North A · 17 Mar 22:02";
-            el.querySelector("[role=status]").textContent = "Cancelled";
-            el.nextElementSibling.hidden = true;
-        });
-        await p.view(null);
-        await first.evaluate(el=>el.nextElementSibling.hidden = false);
-        await p.view("rail-list");
-        assert.match(await first.textContent(),/17 Mar 22:02.*Cancelled.*Book 2/s);
-        await first.locator(".train-heading").evaluate(el=>el.remove());
-        await p.view(null);
-        await p.evaluate(()=>document.querySelector("app-train-list").innerHTML="<p role=alert>No service</p>");
-        assert.ok(await p.getByRole("alert").isVisible());
+for (const route of ["train-search", "train-list"]) {
+    test("Former IRCTC routes stay native · " + route, async t => {
+        const p = await open(t, "https://www.irctc.co.in/nget/" + route,
+            '<main><form><input name="origin"><input name="destination"><input name="journeyDate" type="date"></form></main>');
+        const response = await p.focusMode(true);
+        assert.equal(response.enabled, false);
+        assert.equal(response.focusSupported, false);
+        assert.equal(await p.locator("[data-asterick-calm],.asterick-calm-mode").count(), 0);
+        await p.locator("[name=origin]").fill("Pune");
+        assert.equal(await p.locator("[name=origin]").inputValue(), "Pune");
     });
 }
 
