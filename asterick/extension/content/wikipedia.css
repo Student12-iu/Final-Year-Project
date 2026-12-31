@@ -412,3 +412,18 @@ html[data-asterick-calm=wiki] {
 @media (max-width:540px) {
     html[data-asterick-calm=wiki] main#content {padding-inline:4px}
 }
+
+html[data-asterick-calm^="wiki"] {
+    & .aw-back:not([hidden]) {
+        position:fixed;inset-inline-start:14px;bottom:18px;z-index:95;cursor:pointer;
+        background:var(--aw-strong);color:#fff;border:2px solid var(--cf-paper);border-radius:24px;
+        font:600 var(--aw-control)/1.4 system-ui,sans-serif;padding:10px 17px;box-shadow:0 2px 8px #102a2238;
+    }
+    & .aw-back[hidden] {display:none!important}
+    & .aw-viewer[data-asterick-owned=wiki-sources] {width:min(94vw,900px)}
+    & .aw-sources {display:grid;gap:8px;max-height:60dvh;overflow:auto;padding:6px}
+    & .aw-sources .aw-source {text-align:start;overflow-wrap:anywhere;font-size:max(17px,1.05rem);line-height:1.6}
+    & .aw-sources .aw-source:hover {background:var(--cf-bg)}
+    & ol.references > li:focus {background:var(--cf-bg);color:var(--cf-ink);outline:2px solid var(--cf-focus);outline-offset:3px}
+    @media print {& :is(.aw-shell,.aw-tools,.aw-back,.aw-viewer) {display:none!important}}
+}

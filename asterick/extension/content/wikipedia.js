@@ -221,8 +221,12 @@
         if (disambiguation) {
             for (const row of rows) {
                 const list = row.target.closest(".mw-heading")?.nextElementSibling || row.target.nextElementSibling;
-                if (list?.matches("ul,ol")) row.blurb = all(list,":scope > li > a:first-child")
-                    .slice(0,4).map(a => text(a,55)).filter(Boolean).join(" · ");
+                if (list?.matches("ul,ol")) {
+                    row.options = all(list,":scope > li > a:first-child").filter(a =>
+                        a.origin === location.origin && a.pathname.startsWith("/wiki/") && !a.classList.contains("new"));
+                    row.optionKey = row.options.map(a=>a.href+" "+a.textContent).join("\n");
+                    if (row.options.length) row.blurb = "";
+                }
             }
         }
         return {rows, media, tables};
@@ -413,6 +417,16 @@
         const searchButton = button("Search Wikipedia",nativeSearch,"search");
         let mode = "gallery", selected, start = 0, model, page, dialog;
         const groups = 5;
+        const back = button("↑ Calm Focus", () => go(shell), "back");
+        back.dataset.asterickOwned = "wiki-back";
+        back.hidden = true;
+        const visibility = new IntersectionObserver(entries => {
+            const box = entries.at(-1).boundingClientRect;
+            back.hidden = box.bottom >= 0 || !shell.isConnected;
+        });
+        // Keep the return control outside the container that establishes the grid.
+        document.body.append(back);
+        visibility.observe(shell);
         const matches = () => {
             const q = finder.value.toLocaleLowerCase().trim();
             return model.rows.filter(r => q ? (r.result ? r.name+" "+r.blurb : r.name).toLocaleLowerCase().includes(q) : !r.sub);
@@ -438,12 +452,63 @@
         });
         finder.addEventListener("input", () => { start = 0; selected = null; draw(); });
 
+        function showSources() {
+            const notes = all(page.root,"ol.references > li,ol.mw-references > li");
+            const indexed = notes.filter(n=>!n.closest(ignore) && !n.querySelector(privateNodes)).map(n => ({
+                node:n, label:(n.querySelector(".reference-text,.mw-reference-text") || n).innerText.trim()
+            }));
+            const panel = el("dialog","viewer");
+            panel.dataset.asterickOwned = "wiki-sources";
+            panel.setAttribute("aria-label","Article sources");
+            const field = el("input","filter");
+            field.type = "search";
+            field.placeholder = "Find a source or author";
+            field.setAttribute("aria-label",field.placeholder);
+            const tools = el("div","toolbar");
+            const status = el("span","count");
+            status.setAttribute("role","status");
+            const list = el("div","sources");
+            let start = 0;
+            const prev = button("Previous", () => {start-=8; render();});
+            const next = button("Next", () => {start+=8; render();});
+            const close = button("Close", () => panel.close());
+            tools.append(field,status,prev,next,close);
+            function render() {
+                const q = field.value.toLocaleLowerCase().trim();
+                const hits = indexed.filter(item=>item.label.toLocaleLowerCase().includes(q));
+                prev.disabled = start === 0;
+                next.disabled = hits.length <= start+8;
+                status.textContent = hits.length ? (start+1)+"–"+Math.min(start+8,hits.length)+" of "+hits.length : "No matching sources";
+                list.replaceChildren();
+                for (const item of hits.slice(start,start+8)) {
+                    const label = item.label.length>230 ? item.label.slice(0,229)+"…" : item.label;
+                    list.append(button(label || "View footnote", () => {
+                        panel.close();
+                        go(item.node);
+                    }, "source"));
+                }
+                list.scrollTop = 0;
+            }
+            field.addEventListener("input", () => {start=0;render();});
+            field.addEventListener("keydown", e => {
+                if (e.key === "Escape" && !e.isComposing) {e.preventDefault(); panel.close(); return;}
+                if (!e.isComposing && e.key === "Enter") list.firstElementChild?.click();
+            });
+            panel.append(tools,list);
+            panel.addEventListener("close",()=>{panel.remove(); if (dialog===panel) dialog=null;});
+            render();
+            dialog = panel;
+            document.body.append(panel);
+            panel.showModal();
+        }
+
         function showMedia(index) {
             if (!dialog) {
                 dialog = el("dialog","viewer");
                 dialog.dataset.asterickOwned = "wiki-media";
                 dialog.setAttribute("aria-label","Article media");
-                dialog.addEventListener("close", () => { dialog?.remove(); dialog = null; });
+                const viewer = dialog;
+                viewer.addEventListener("close", () => { viewer.remove(); if (dialog===viewer) dialog=null; });
                 document.body.append(dialog);
             }
             const item = model.media[index];
@@ -461,6 +526,13 @@
             frame.append(image);
             const close = button("Close", () => dialog.close());
             const step = d => showMedia((index + d + model.media.length) % model.media.length);
+            dialog.onkeydown = e => {
+                if (e.altKey || e.ctrlKey || e.metaKey || frame.classList.contains("aw-zoomed") || model.media.length<2) return;
+                if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    step(e.key === "ArrowRight" ? 1 : -1);
+                }
+            };
             if (model.media.length > 1) controls.append(button("Previous", () => step(-1)),
                 el("span","count",(index+1)+" / "+model.media.length), button("Next", () => step(1)));
             controls.append(size, button("Original figure", () => {dialog.close(); go(item.node);}), close);
@@ -476,6 +548,15 @@
             const number = String(start + all(deck,"button").findIndex(b => b.getAttribute("aria-pressed") === "true") + 1).padStart(2,"0");
             copy.append(el("span","eyebrow",number + "  /  Selected preview"), el("strong","topic",row.name));
             if (row.blurb) copy.append(el("p","summary",row.blurb));
+            if (row.options?.length) {
+                const options = el("div","actions");
+                for (const a of row.options) {
+                    const link = el("a","jump",text(a));
+                    link.href = a.href;
+                    options.append(link);
+                }
+                copy.append(options);
+            }
             if (row.children.length) {
                 const links = el("div","actions");
                 for (const child of row.children) links.append(button(child.name, () => go(child.target),"child"));
@@ -557,7 +638,7 @@
                 return;
             }
             if (mode === "map") {
-                const hub = el("strong","hub",text(page.title,70) || (page.type === "wiki-search" ? "Results" : "Sections"));
+                const hub = el("strong","hub",text(page.title,70).replace(/ \(disambiguation\)$/i,"") || (page.type === "wiki-search" ? "Results" : "Sections"));
                 const lines = document.createElementNS("http://www.w3.org/2000/svg","svg");
                 lines.setAttribute("aria-hidden","true");
                 deck.append(lines, hub);
@@ -640,9 +721,12 @@
             for (const table of data.tables) {
                 if (!tables.has(table)) tables.set(table, tableControl(table));
             }
+            data.hasSources = Boolean(state.root.querySelector("ol.references > li,ol.mw-references > li"));
             // Do not replace the active control on unrelated page mutations.
-            if (model && ["rows","media","tables"].every(k => data[k].length === model[k].length) &&
+            if (model && data.hasSources === model.hasSources && ["rows","media","tables"].every(k => data[k].length === model[k].length) &&
                 data.rows.every((r,i) => ["target","name","image","blurb","sub"].every(k => r[k] === model.rows[i][k])) &&
+                data.rows.every((r,i) => (r.options?.length || 0) === (model.rows[i].options?.length || 0) &&
+                    r.optionKey === model.rows[i].optionKey) &&
                 data.media.every((m,i) => m.node === model.media[i].node && m.url === model.media[i].url && m.caption === model.media[i].caption) &&
                 data.tables.every((t,i) => t === model.tables[i])) return;
             const active = document.activeElement;
@@ -664,6 +748,7 @@
                 });
                 actions.append(select);
             }
+            if (data.hasSources) actions.append(button("Sources",showSources));
             if (state.type === "wiki-directory") {
                 gallery.textContent = "Pages";
                 map.textContent = "Page map";
@@ -680,6 +765,8 @@
             if (focus >= 0) (all(deck,"button")[focus] || finder).focus({preventScroll:true});
         }
         function close() {
+            visibility.disconnect();
+            back.remove();
             clearHits();
             dialog?.close();
             sizing.disconnect();

@@ -41,7 +41,7 @@ async function open(t, url, body, prefs = {}) {
     await p.route("**/*", r => {
         if (r.request().isNavigationRequest()) return r.fulfill({contentType:"text/html",
             body:'<!doctype html><meta charset=utf-8><style>body{font:16px/1.5 system-ui}main{padding:12px}</style>'+body});
-        if (r.request().url() === "https://upload.wikimedia.org/example.png") {
+        if (["https://upload.wikimedia.org/example.png","https://upload.wikimedia.org/second.png"].includes(r.request().url())) {
             return r.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="220" height="130"><rect width="220" height="130" fill="teal"/></svg>'});
         }
         return r.abort();
@@ -297,4 +297,42 @@ test("Discussion and history avoid indexing content, edits and private surfaces 
         await p.evaluate(()=>mode(false));
         assert.equal(await p.locator(".aw-shell").count(),0);
     }
+});
+
+test("Find a source and jump to the untouched citation, with a return to chapters",async t=>{
+    const p=await open(t,wiki+"Pune",example.replace('<ol>','<div style="height:1600px"></div><ol class="references"><li>Unrelated</li>').replace("Back</a>","Back</a> Source by Patil"));
+    await p.evaluate(()=>mode(true));
+    await p.getByRole("button",{name:"Sources",exact:true}).click();
+    await p.locator(".aw-viewer input").fill("patil");
+    assert.equal(await p.locator(".aw-source").count(),1);
+    await p.keyboard.press("Enter");
+    assert.equal(await p.evaluate(()=>document.activeElement.id),"note");
+    await p.locator(".aw-back").click();
+    assert.ok(await p.locator(".aw-shell").evaluate(n=>document.activeElement===n));
+    await p.evaluate(()=>mode(false));
+    assert.equal(await p.locator(".aw-back,.aw-viewer").count(),0);
+    assert.equal(await p.locator("ol.references li").count(),2);
+});
+
+test("Disambiguation offers local article destinations without copying external links",async t=>{
+    const p=await open(t,wiki+"Java_(disambiguation)",example.replace("<p>History text</p>",'<ul><li><a href="/wiki/Java">Island</a></li><li><a href="https://example.com">External</a></li></ul><div id="disambigbox"></div>'));
+    await p.evaluate(()=>mode(true));
+    await p.locator(".aw-tile").filter({hasText:"History"}).click();
+    assert.equal(await p.locator(".aw-jump").getAttribute("href"),wiki+"Java");
+    assert.equal(await p.locator(".aw-jump").count(),1);
+});
+
+test("Escape closes a populated source search and arrows move between photos",async t=>{
+    const doc=example.replace("<ol>",'<ol class="references">').replace("</figure>",'</figure><figure><img src="https://upload.wikimedia.org/second.png" width="120" height="90" alt="Second"></figure>');
+    const p=await open(t,wiki+"Pune",doc);
+    await p.evaluate(()=>mode(true));
+    await p.getByRole("button",{name:"Sources",exact:true}).click();
+    await p.locator(".aw-viewer input").fill("back");
+    await p.keyboard.press("Escape");
+    await p.locator(".aw-viewer").waitFor({state:"detached"});
+    await p.locator(".aw-thumb").click();
+    await p.keyboard.press("ArrowRight");
+    assert.equal(await p.locator(".aw-caption").innerText(),"Second");
+    await p.keyboard.press("ArrowLeft");
+    assert.equal(await p.locator(".aw-caption").innerText(),"City skyline");
 });

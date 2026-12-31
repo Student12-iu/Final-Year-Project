@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Asterick - Accessibility Assistant (Scanner Dev)",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Accessibility controls with a passive page scanner development milestone for adaptive Glass Focus.",
   "permissions": [
     "activeTab",
