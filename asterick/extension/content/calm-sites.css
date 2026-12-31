@@ -38,7 +38,7 @@ html:is([data-asterick-calm=wiki],[data-asterick-calm^=news]) {
         & :is(p,li,blockquote) a:not(.new) { color: var(--cf-action); text-decoration: underline; text-underline-offset: .14em; }
         & a:hover { text-decoration-thickness: 2px; }
         & :is(img,figure,video) { max-inline-size: 100%; }
-        & img { height: auto; }
+        & img:not(.mwe-math-fallback-image-inline,.mwe-math-fallback-image-display) { height: auto; }
         & pre { max-inline-size: 100%; overflow: auto; }
         & table:not(.infobox,.navbox,table table,[hidden],[aria-hidden=true],.mw-collapsed) { display: block; max-inline-size: 100%; overflow-x: auto; }
     }
@@ -52,15 +52,6 @@ html[data-asterick-calm=wiki] {
         background: transparent;
         & [data-asterick-view=wiki] {
             background: var(--cf-paper); padding: var(--cf-pad); border-radius: 16px;
-        }
-    }
-    @container (min-width: 1040px) {
-        & [data-asterick-owned=contents] {
-            position: sticky; inset-block-start: 104px; float: inline-start;
-            width: 224px; box-sizing: border-box; border-radius: 12px; max-height: 70vh; overflow: auto;
-        }
-        & [data-asterick-owned=contents] + [data-asterick-view=wiki] {
-            margin-inline-start: max(252px, calc(50% - 30ch));
         }
     }
     & :is(.mw-page-container,main#content,#mw-content-text) { background: var(--cf-paper); color: var(--cf-ink); }

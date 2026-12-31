@@ -186,11 +186,6 @@ async function setRemapping(enabled) {
 
 async function applyFocus(enabled) {
     try {
-        await chrome.storage.local.set({
-            asterickFocusMode: enabled,
-            asterickFocusStrength: focusStrength.value,
-            asterickColorTreatment: colorTreatment.value
-        });
         const response = await sendPage({
             type: "ASTERICK_SET_FOCUS",
             value: enabled,
@@ -239,7 +234,7 @@ function updateControlsFromPrefs(prefs) {
     $("fontFamily").value = prefs.asterickFont || "";
     $("lineSpacing").value = prefs.asterickLineSpacing ?? 1.4;
     $("letterSpacing").value = prefs.asterickLetterSpacing ?? 0;
-    focusToggle.checked = Boolean(prefs.asterickFocusMode);
+    focusToggle.checked = false;
     focusStrength.value = prefs.asterickFocusStrength || "balanced";
     colorTreatment.value = prefs.asterickColorTreatment || "pastel";
     updateFocusCopy(focusToggle.checked);
@@ -249,7 +244,7 @@ function updateControlsFromPrefs(prefs) {
 async function syncSettings() {
     try {
         const prefs = await chrome.storage.local.get([
-            "asterickFocusMode", "asterickFocusStrength", "asterickColorTreatment",
+            "asterickFocusStrength", "asterickColorTreatment",
             "asterickFontSize", "asterickFont", "asterickLineSpacing", "asterickLetterSpacing",
             "asterickContrast", "asterickContrastLevel", "asterickVisualSettings"
         ]);
@@ -266,6 +261,11 @@ async function syncSettings() {
             focusStrength.value = response.strength || focusStrength.value;
             colorTreatment.value = response.treatment || colorTreatment.value;
             updateFocusCopy(response.enabled);
+            focusToggle.disabled = response.focusSupported === false;
+            if (focusToggle.disabled) {
+                $("genericFocusOptions").hidden = true;
+                focusSubtext.textContent = "Available on Amazon, YouTube, Wikipedia and Times of India.";
+            }
             setStatus("Connected to the active webpage.", "success");
         } else {
             setStatus("Settings loaded. Change a control to apply settings to this page.");
@@ -350,7 +350,6 @@ restoreButton.addEventListener("click", async () => {
     updateControlsFromPrefs({});
     try {
         await chrome.storage.local.set({
-            asterickFocusMode: false,
             asterickFocusStrength: "balanced",
             asterickColorTreatment: "pastel",
             asterickVisualSettings: defaults,
