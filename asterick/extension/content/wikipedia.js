@@ -90,10 +90,10 @@
         const main = document.querySelector("#mw-content-text");
         if (!main) return;
         const results = main.querySelector(".mw-search-results");
-        if (results && (/^\/wiki\/Special(%3A|:)Search$/i.test(path) ||
+        if ((results || main.querySelector("#mw-search-top-table,.mw-search-form-wrapper")) && (/^\/wiki\/Special(%3A|:)Search$/i.test(path) ||
             (path === "/w/index.php" && (params.has("search") || params.get("title") === "Special:Search")) ||
             document.body.classList.contains("mw-special-Search"))) {
-            return {root:results, type:"wiki-search", headings:[]};
+            return {root:results || main, type:results ? "wiki-search" : "wiki-start", headings:[]};
         }
         if (!/^\/wiki\/[^:]+$/.test(path) || /%3a/i.test(path) ||
             document.body.matches(".mw-specialpage,[class*='ns-']:not(.ns-0)")) return;
@@ -144,7 +144,8 @@
                 if (!name) continue;
                 const entry = add(a, name);
                 const result = a.closest("li") || a.parentElement;
-                entry.blurb = text(result.querySelector(".searchresult"), 230);
+                entry.blurb = text(result.querySelector(".searchresult"), 260);
+                entry.result = result;
                 entry.image = imageURL(result.querySelector("img"));
             }
             return {rows, media, tables};
@@ -284,6 +285,60 @@
         };
     }
 
+    function nativeSearch() {
+        const css = "#mw-search-top-table input[type=search],#searchInput,#search-form input[type=search],.vector-search-box input[type=search]";
+        const inputs = all(document,css).filter(n => !n.disabled && n.getClientRects().length);
+        const target = inputs.find(n => n.closest("#mw-search-top-table")) || inputs[0];
+        if (target) go(target);
+        else document.querySelector(".search-toggle,.minerva-search-form button")?.click();
+    }
+
+    function directory(shell) {
+        const languages = new Map();
+        const names = new Intl.DisplayNames(["en"],{type:"language"});
+        for (const a of all(document,".central-featured-lang a[href],#js-lang-lists a[href]")) {
+            try {
+                const url = new URL(a.href);
+                if (url.protocol !== "https:" || !/^[a-z][a-z0-9-]*\.wikipedia\.org$/.test(url.host) ||
+                    url.username || url.password) continue;
+                const code = url.hostname.split(".")[0];
+                const label = (a.querySelector("strong") || a).textContent.trim();
+                if (!label) continue;
+                const terms = [code,label,a.title];
+                try { terms.push(names.of(code)); } catch { /* legacy code */ }
+                languages.set(code,{href:url.href,label,code,terms:terms.join(" ").toLowerCase()});
+            } catch { /* malformed portal link */ }
+        }
+        if (!languages.size) return;
+        const panel = el("div","languages");
+        const field = el("input","filter");
+        field.type = "search";
+        field.placeholder = "Find a language, e.g. Marathi";
+        field.setAttribute("aria-label","Find a Wikipedia language");
+        const links = el("div","actions");
+        const status = el("span","count");
+        status.setAttribute("role","status");
+        field.addEventListener("input", () => {
+            const q = field.value.trim().toLowerCase();
+            links.replaceChildren();
+            const found = q ? [...languages.values()].filter(l => l.terms.includes(q)) : [];
+            status.textContent = !q ? "" : found.length ? found.length+" found" : "No match. Try a language code.";
+            for (const lang of found.slice(0,12)) {
+                const link = el("a","jump",lang.label);
+                link.href = lang.href;
+                link.lang = lang.code;
+                link.dir = "auto";
+                links.append(link);
+            }
+            if (found.length>12) status.textContent = "12 of "+found.length+" · type more to narrow";
+        });
+        field.addEventListener("keydown",e => {
+            if (!e.isComposing && e.key==="Enter" && links.childElementCount===1) links.firstElementChild.click();
+        });
+        panel.append(field,status,links);
+        shell.append(panel);
+    }
+
     function create(restore) {
         const shell = el("section","shell");
         shell.dataset.asterickOwned = "wiki";
@@ -318,14 +373,21 @@
         toolbar.append(finder,pager,actions);
         body.append(toolbar,deck,info);
         const tables = new Map();
+        const hiddenHits = new Set();
+        function clearHits() {
+            hiddenHits.forEach(n => n.removeAttribute("data-aw-miss"));
+            hiddenHits.clear();
+        }
+        const searchButton = button("Search Wikipedia",nativeSearch,"search");
         let mode = "gallery", selected, start = 0, model, page, dialog;
         const groups = 5;
         const matches = () => {
             const q = finder.value.toLocaleLowerCase().trim();
-            return model.rows.filter(r => q ? r.name.toLocaleLowerCase().includes(q) : !r.sub);
+            return model.rows.filter(r => q ? (r.result ? r.name+" "+r.blurb : r.name).toLocaleLowerCase().includes(q) : !r.sub);
         };
         function chooseMode(value) {
             mode = value;
+            if (mode === "read") clearHits();
             body.hidden = value === "read";
             for (const [control,key] of [[gallery,"gallery"],[map,"map"],[toggle,"read"]]) {
                 control.setAttribute("aria-pressed",String(value === key));
@@ -391,6 +453,11 @@
                 () => go(row.target),"primary"));
             info.append(copy);
             const index = row.image ? model.media.findIndex(m => m.url === row.image) : -1;
+            if (row.result && row.target.origin === location.origin && row.target.protocol === "https:") {
+                const link = el("a","jump","Open result");
+                link.href = row.target.href;
+                copy.append(link);
+            }
             if (index >= 0) {
                 const zoom = button("", () => showMedia(index), "thumb");
                 const photo = el("img","preview");
@@ -429,6 +496,16 @@
             sizing.disconnect();
             deck.replaceChildren();
             const list = matches();
+            clearHits();
+            if (page.type === "wiki-search" && finder.value.trim()) {
+                const hits = new Set(list);
+                for (const row of model.rows) {
+                    if (!hits.has(row)) {
+                        hiddenHits.add(row.result);
+                        row.result.setAttribute("data-aw-miss","");
+                    }
+                }
+            }
             if (start >= list.length) start = 0;
             const entries = list.slice(start,start+groups);
             previous.disabled = start === 0;
@@ -438,10 +515,17 @@
             deck.className = mode === "map" ? "aw-deck aw-map" : "aw-deck aw-gallery";
             if (entries.length === 0) {
                 preview(null);
+                const clear = button("Clear filter", () => {
+                    finder.value = "";
+                    draw();
+                    finder.focus();
+                });
+                if (finder.value) info.append(el("span","note",page.type === "wiki-search" ?
+                    "No matching results on this page." : "No matching sections."),clear);
                 return;
             }
             if (mode === "map") {
-                const hub = el("strong","hub",text(page.title,70) || "Sections");
+                const hub = el("strong","hub",text(page.title,70) || (page.type === "wiki-search" ? "Results" : "Sections"));
                 const lines = document.createElementNS("http://www.w3.org/2000/svg","svg");
                 lines.setAttribute("aria-hidden","true");
                 deck.append(lines, hub);
@@ -488,11 +572,17 @@
                 const spot = state.type === "wiki-portal" ? document.querySelector(".central-textlogo") : state.root;
                 (spot || state.root).before(shell);
             }
-            if (state.type === "wiki-portal") {
+            if (state.type === "wiki-portal" || state.type === "wiki-start") {
+                if (!shell.querySelector(".aw-search")) {
+                    bar.insertBefore(searchButton,reset);
+                    if (state.type === "wiki-portal") directory(shell);
+                    else shell.append(el("p","hint",state.root.querySelector(".mw-search-nonefound") ?
+                        "No results. Try fewer words or check the spelling." : "Enter a title or keywords in Wikipedia’s search field."));
+                }
                 modes.hidden = body.hidden = true;
                 return;
             }
-            finder.placeholder = state.type === "wiki-search" ? "Filter result titles" : "Find a section";
+            finder.placeholder = state.type === "wiki-search" ? "Filter these results" : "Find a section";
             finder.setAttribute("aria-label",finder.placeholder);
             const data = indexPage(state);
             for (const [table, control] of tables) {
@@ -526,10 +616,17 @@
                 });
                 actions.append(select);
             }
+            if (state.type === "wiki-search") {
+                actions.append(searchButton);
+                gallery.textContent = "Results";
+                map.textContent = "Result map";
+                toggle.textContent = "List";
+            }
             chooseMode(mode);
             if (focus >= 0) (all(deck,"button")[focus] || finder).focus({preventScroll:true});
         }
         function close() {
+            clearHits();
             dialog?.close();
             sizing.disconnect();
             releaseFocus?.();

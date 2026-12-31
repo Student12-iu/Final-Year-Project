@@ -228,3 +228,37 @@ test("Chapter previews, larger type, Enter and unmodified source citations",asyn
     await p.evaluate(()=>mode(false));
     assert.equal(await p.locator(".reference").textContent(),"[99]");
 });
+
+test("Search filters titles and snippets, clears on List and preserves native search",async t=>{
+    const hit=(name,summary)=>'<li><div class="mw-search-result-heading"><a href="/wiki/'+name+'">'+name+'</a></div><div class="searchresult">'+summary+'</div></li>';
+    const p=await open(t,wiki+"Special:Search",'<form id="mw-search-top-table"><input type="search" name="search" value="Java"></form><div id="mw-content-text"><ul class="mw-search-results">'+hit("Coffee","A drink")+hit("Java","An island")+'</ul></div>');
+    await p.evaluate(()=>mode(true));
+    const field=p.locator(".aw-filter");
+    await field.fill("island");
+    assert.equal(await p.locator(".mw-search-results li:visible").count(),1);
+    assert.ok((await p.locator(".aw-jump").getAttribute("href")).endsWith("/wiki/Java"));
+    await field.fill("zzz");
+    await p.getByText("Clear filter").click();
+    assert.equal(await p.locator(".mw-search-results li:visible").count(),2);
+    await field.fill("coffee");
+    await p.getByRole("button",{name:"List",exact:true}).click();
+    assert.equal(await p.locator("[data-aw-miss]").count(),0);
+    await p.getByRole("button",{name:"Results",exact:true}).click();
+    await p.locator(".aw-search").click();
+    assert.equal(await p.evaluate(()=>document.activeElement.value),"Java");
+    await p.evaluate(()=>mode(false));
+    assert.equal(await p.locator("[data-aw-miss]").count(),0);
+});
+
+test("Language lookup and empty search keep Wikipedia in charge of submission",async t=>{
+    const p=await open(t,"https://www.wikipedia.org/",'<nav class="central-featured"></nav><form id="search-form"><input id="searchInput" type="search"></form><div id="js-lang-lists"><a lang="mr" href="//mr.wikipedia.org/">मराठी</a><a href="https://example.org">bad</a></div>');
+    await p.evaluate(()=>mode(true));
+    await p.locator(".aw-languages input").fill("Marathi");
+    assert.equal(await p.locator(".aw-jump").getAttribute("href"),"https://mr.wikipedia.org/");
+    await p.locator(".aw-search").click();
+    assert.equal(await p.evaluate(()=>document.activeElement.id),"searchInput");
+    const empty=await open(t,wiki+"Special:Search",'<div id="mw-content-text"><form id="mw-search-top-table"><input type="search"></form><p class="mw-search-nonefound">None</p></div>');
+    assert.equal((await empty.evaluate(()=>mode(true))).view,"wiki-start");
+    await empty.locator(".aw-search").click();
+    assert.equal(await empty.evaluate(()=>document.activeElement.type),"search");
+});

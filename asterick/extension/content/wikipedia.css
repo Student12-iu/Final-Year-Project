@@ -321,3 +321,52 @@ html[data-asterick-calm^="wiki"] {
         & #vector-toc.vector-toc :is(.vector-toc-toggle,.vector-pinnable-header-toggle-button) {background:#e2eee6;color:#103d38}
     }
 }
+
+/* Retain Wikipedia's own forms and keyboard handling, including typeahead. */
+html[data-asterick-calm^="wiki"] {
+    & :is(.cdx-typeahead-search,.search-container,#mw-search-top-table,.vector-search-box) input[type=search] {
+        font-size:max(17px,1.05rem);color:var(--cf-ink);background-color:var(--cf-paper)
+    }
+    & :is(.cdx-menu-item,.suggestions-result,.oo-ui-menuOptionWidget,.suggestion-link,.search-container [role=option]) {
+        font-size:var(--aw-control);line-height:1.5;min-height:44px;padding-block:9px;
+        background:var(--cf-paper);color:var(--cf-ink);
+        & :is(.cdx-thumbnail,.suggestion-thumbnail) {flex-shrink:0}
+        & :is(.cdx-menu-item__text__description,.suggestion-description) {font-size:var(--aw-control);color:var(--cf-note)}
+        &:is(:hover,[aria-selected=true],.cdx-menu-item--highlighted,.oo-ui-optionWidget-highlighted,.suggestions-result-current) {
+            outline:2px solid var(--cf-focus);outline-offset:-2px;background:var(--cf-bg);color:var(--cf-ink)
+        }
+    }
+    & .aw-shell .aw-jump {
+        color:var(--cf-action);font-weight:600;display:inline-flex;align-items:center;padding:6px 12px;
+        min-height:44px;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:4px;
+    }
+    & .aw-shell button.aw-search {background:var(--aw-strong);color:white}
+    & .aw-hint {font-size:var(--aw-body);line-height:1.6}
+}
+html:is([data-asterick-calm=wiki-search],[data-asterick-calm=wiki-start]) {
+    & :is(.mw-page-container,main#content,#mw-content-text) {background:var(--cf-paper);color:var(--cf-ink)}
+    & .mw-search-results-container {min-width:0}
+    & .mw-search-results {margin-inline:0;max-width:none}
+    & .mw-search-results [data-aw-miss] {display:none!important}
+    & .mw-search-result {font-size:var(--aw-control);line-height:1.6;overflow-wrap:anywhere}
+    & .mw-search-result-heading a {font:600 max(22px,1.35rem)/1.4 var(--aw-font);color:var(--cf-action)}
+    & .searchresult {font:var(--aw-body)/1.65 var(--aw-font);margin-block:6px;color:var(--cf-ink)}
+    & .searchmatch {background:var(--cf-bg);color:var(--cf-ink);font-weight:bold}
+    & .mw-search-results-info, & .mw-search-nonefound {font-size:var(--aw-control);line-height:1.6}
+    & .aw-shell .aw-tile .aw-name {font-size:clamp(18px,2.8cqi,24px)}
+    & .aw-shell .aw-tile:first-child .aw-name {font-size:clamp(22px,3.6cqi,34px)}
+    @media(max-width:980px) {
+        & :is(.mw-search-results-container,#mw-interwiki-results) {float:none;max-width:100%;width:auto;margin-inline:0}
+        & .mw-search-form-wrapper {overflow-x:auto}
+    }
+}
+html[data-asterick-calm=wiki-portal] {
+    & .aw-shell {margin-block:14px;padding:16px;overflow:visible}
+    & .aw-shell .aw-languages {display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+    & .aw-languages .aw-actions:not(:empty) {width:100%}
+    & .aw-languages .aw-jump {background:var(--cf-bg);border-radius:8px}
+    & .central-featured-lang :is(strong,small), & .langlist a {font-size:16px;line-height:1.5}
+    & .central-featured-lang small {font-size:14px}
+    & #searchInput {font-size:18px}
+    & .search-container {position:relative;z-index:2}
+}
