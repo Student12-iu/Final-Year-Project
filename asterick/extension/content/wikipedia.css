@@ -370,3 +370,45 @@ html[data-asterick-calm=wiki-portal] {
     & #searchInput {font-size:18px}
     & .search-container {position:relative;z-index:2}
 }
+
+html:is([data-asterick-calm=wiki-directory],[data-asterick-calm=wiki-talk],[data-asterick-calm=wiki-history]) {
+    & :is(.mw-page-container,main#content,#mw-content-text) {background:var(--cf-paper);color:var(--cf-ink);min-width:0}
+    & :is(.mw-category-group,.mw-allpages-chunk,#pagehistory .mw-contributions-list,.mw-parser-output > p,.mw-parser-output > dl) {
+        font-size:max(18px,1.125rem);line-height:1.7;overflow-wrap:anywhere;
+    }
+    & :is(.mw-category-group,.mw-allpages-chunk,#pagehistory) a:not(.new,.mw-changeslist-date) {
+        color:var(--cf-action);text-underline-offset:.17em;
+    }
+    & :is(.mw-category-group,.mw-allpages-chunk) li {margin-block:4px}
+    & #pagehistory .mw-contributions-list > li {padding-block:.65em;border-bottom:1px solid var(--cf-line)}
+    & #pagehistory .mw-index-pager-list-header {font:600 1.35rem var(--aw-font);margin-block:1.25em .5em}
+    & .aw-gallery .aw-tile .aw-name {font-size:clamp(18px,2.6cqi,24px)}
+    & .aw-gallery .aw-tile:first-child .aw-name {font-size:clamp(22px,3cqi,32px)}
+    @media(max-width:740px){
+        & :is(.mw-category,.mw-allpages-chunk) {column-count:1;column-width:auto}
+        & .mw-parser-output :is(table,pre), & #mw-content-text form {max-width:100%;overflow-x:auto}
+    }
+}
+html[data-asterick-calm=wiki] {
+    & #file img {max-width:100%;height:auto}
+    & :is(.filehistory,.mw_metadata,.mw-imagepage-section-filehistory,.mw-parser-output [class*=portal-box]) {max-width:100%;overflow:auto}
+    & .mw-parser-output :is(h2,h3):focus {outline-offset:4px}
+}
+
+@media (max-width:760px) {
+    html[data-asterick-calm^=wiki] {
+        & #mw-content-text :is(.helpContents-section,.helpContents-wrapper,.mw-heading,.navbox,.navbox-inner) {
+            min-inline-size:0!important;max-inline-size:100%!important;box-sizing:border-box;
+        }
+        & #mw-content-text .helpContents-section {flex:1 1 100%;padding-inline:14px}
+        & #mw-content-text .mw-heading {overflow-wrap:anywhere;flex-wrap:wrap}
+        & #mw-content-text div.navbox[style*="display:table"]:not([hidden],[aria-hidden=true]) {display:block!important;overflow-x:auto!important;width:100%!important}
+        & #mw-content-text .portal-project-list {display:block;margin-inline:0}
+        & #mw-content-text .portal-project-list li {display:block;min-width:0!important;max-width:100%;overflow-x:auto}
+        & #mw-content-text .hatnote {white-space:normal;overflow-wrap:anywhere}
+        & #mw-content-text span.hatnote.crossreference {display:inline-block;max-width:100%;vertical-align:top;overflow-x:auto}
+    }
+}
+@media (max-width:540px) {
+    html[data-asterick-calm=wiki] main#content {padding-inline:4px}
+}

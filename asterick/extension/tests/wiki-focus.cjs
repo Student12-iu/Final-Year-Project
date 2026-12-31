@@ -262,3 +262,39 @@ test("Language lookup and empty search keep Wikipedia in charge of submission",a
     await empty.locator(".aw-search").click();
     assert.equal(await empty.evaluate(()=>document.activeElement.type),"search");
 });
+
+test("Category and all-pages links stay in the native directory",async t=>{
+    for (const [cls,node] of [["ns-14",'<div id="mw-pages"><div class="mw-category-group"><ul>'],["mw-special-Allpages",'<ul class="mw-allpages-chunk">']]) {
+        const p=await open(t,wiki+"Category:Places",'<body class="'+cls+'"><h1 id="firstHeading">Places</h1><main id="mw-content-text">'+node+'<li><a href="/wiki/Pune">Pune</a></li><li><a href="/wiki/Mumbai">Mumbai</a></li></ul></div></div></main>');
+        assert.equal((await p.evaluate(()=>mode(true))).view,"wiki-directory");
+        await p.locator(".aw-filter").fill("mum");
+        assert.equal(await p.locator(".aw-tile").count(),1);
+        assert.equal(await p.locator(".aw-jump").getAttribute("href"),wiki+"Mumbai");
+        await p.locator(".aw-primary").click();
+        assert.equal(await p.evaluate(()=>document.activeElement.textContent),"Mumbai");
+        await p.evaluate(()=>mode(false));
+        assert.equal(await p.locator("main li a").count(),2);
+    }
+});
+
+test("Read-only navigation for help, portal, project, and file pages",async t=>{
+    for(const [id,name] of [[12,"Help"],[100,"Portal"],[4,"Wikipedia"],[6,"File"]]) {
+        const p=await open(t,wiki+name+":Topic",'<body class="ns-'+id+'">'+example.replace('<figure>','<figure id="file">'));
+        assert.equal((await p.evaluate(()=>mode(true))).view,"wiki");
+        assert.ok(await p.locator(".aw-tile").count());
+        assert.equal(await p.locator(".aw-thumb").count(),1);
+        await p.evaluate(()=>mode(false));
+        assert.equal(await p.locator("#file").count(),1);
+    }
+});
+
+test("Discussion and history avoid indexing content, edits and private surfaces stay off",async t=>{
+    for(const [path,cls,expected] of [["Talk:City","ns-1","wiki-talk"],["City?action=history","ns-0 action-history","wiki-history"],
+        ["User:Me","ns-2",""],["Special:Preferences","ns-special",""],["Help:Topic?action=edit","ns-12",""],["City?diff=123","ns-0",""]]){
+        const p=await open(t,wiki+path,'<body class="'+cls+'">'+example.replace('<p>','<div id="pagehistory">A revision</div><p>'));
+        assert.equal((await p.evaluate(()=>mode(true))).view || "",expected);
+        assert.equal(await p.locator(".aw-tile,.aw-tools").count(),0);
+        await p.evaluate(()=>mode(false));
+        assert.equal(await p.locator(".aw-shell").count(),0);
+    }
+});

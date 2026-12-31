@@ -76,10 +76,18 @@
 
     function detect(path, changed, current) {
         const params = new URLSearchParams(location.search);
-        if (["action","diff","oldid","veaction","curid","preview","section","undo","useskin"].some(k =>
-            params.has(k) && !(k === "action" && params.get(k) === "view")) ||
-            document.body.matches(".ve-activated,.mw-editform,.action-edit,.action-history") ||
+        const action = params.get("action") || "view";
+        if (["diff","oldid","veaction","curid","preview","section","undo","useskin"].some(k => params.has(k)) ||
+            document.body.matches(".ve-activated,.mw-editform,.action-edit,.action-submit") ||
             document.querySelector("#editform,.ve-ui-surface,.mw-diff")) return;
+        // Keep history controls and discussions native. No revision or comment indexing.
+        if (action === "history" || document.body.matches(".action-history")) {
+            const history = document.querySelector("#mw-content-text #pagehistory");
+            if (history && document.body.matches(".ns-0") && action === "history")
+                return {root:history, type:"wiki-history", headings:[]};
+            return;
+        }
+        if (action !== "view") return;
         if (location.hostname === "www.wikipedia.org" && path === "/") {
             const root = document.querySelector(".central-featured");
             if (root && document.querySelector("#search-form #searchInput")) {
@@ -95,10 +103,22 @@
             document.body.classList.contains("mw-special-Search"))) {
             return {root:results || main, type:results ? "wiki-search" : "wiki-start", headings:[]};
         }
-        if (!/^\/wiki\/[^:]+$/.test(path) || /%3a/i.test(path) ||
-            document.body.matches(".mw-specialpage,[class*='ns-']:not(.ns-0)")) return;
         const title = document.querySelector("h1#firstHeading");
-        const root = main.matches(".mw-parser-output") ? main :
+        const isCategory = document.body.matches(".ns-14") && main.querySelector("#mw-pages,#mw-subcategories");
+        const isAllPages = document.body.matches(".mw-special-Allpages") && main.querySelector(".mw-allpages-chunk");
+        if (title && (isCategory || isAllPages)) {
+            return {root:main, title, type:"wiki-directory", headings:[]};
+        }
+        const articlePath = /^\/wiki\/.+/.test(path) || (path === "/w/index.php" && params.has("title") && document.body.matches(".ns-0"));
+        if (!articlePath || document.body.matches(".mw-specialpage,.ns-special")) return;
+        if (document.body.matches(".ns-1") && title && main.querySelector(".mw-parser-output")) {
+            return {root:main, title, type:"wiki-talk", headings:[]};
+        }
+        const file = document.body.matches(".ns-6") && main.querySelector("#file");
+        const guide = document.body.matches(".ns-12,.ns-100,.ns-4");
+        if (!guide && !file && !document.body.matches(".ns-0") &&
+            (/:|%3a/i.test(path) || document.body.matches("[class*='ns-']"))) return;
+        const root = file || main.matches(".mw-parser-output") ? main :
             main.querySelector(".mw-parser-output:not(.mw-parser-output .mw-parser-output)");
         if (!root || !title || !root.getClientRects().length || root.closest(ignore) ||
             !(title.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
@@ -111,7 +131,7 @@
         }
         const headings = all(root,"h2,h3").filter(h => !h.closest(ignore + ",table,aside,figure,.mw-collapsed") &&
             h.getClientRects().length && !h.querySelector(privateNodes));
-        if (!headings.length && !root.querySelector("p,table.wikitable,figure")) return;
+        if (!file && !headings.length && !root.querySelector("p,table.wikitable,figure,ul,ol")) return;
         return {root, title, type, headings};
     }
 
@@ -136,6 +156,18 @@
             rows.push(record);
             return record;
         };
+        if (type === "wiki-directory") {
+            const selector = ".mw-category-group li > a[href],.CategoryTreeItem a[href]:not(.CategoryTreeToggle),.mw-allpages-chunk > li > a[href]";
+            for (const a of all(root,selector)) {
+                if (a.origin !== location.origin || !a.getClientRects().length) continue;
+                const name = text(a);
+                if (!name) continue;
+                const row = add(a,name);
+                row.blurb = text(a.closest("#mw-pages,#mw-subcategories")?.querySelector("h2"));
+                row.link = true;
+            }
+            return {rows,media,tables};
+        }
         if (type === "wiki-search") {
             for (const heading of all(root,".mw-search-result-heading")) {
                 // An alternate title can include a second link for the same hit.
@@ -158,7 +190,7 @@
             parent = entry = add(root, document.documentElement.lang === "mr" ? "परिचय" : "Overview");
         }
         const seen = new Set();
-        for (const node of root.querySelectorAll("h2,h3,p,figure img,img.mw-file-element[width],.infobox img,.thumb img,.gallery img,.mp-contains-float img,table.wikitable")) {
+        for (const node of root.querySelectorAll("h2,h3,p,#file img,figure img,img.mw-file-element[width],.infobox img,.thumb img,.gallery img,.mp-contains-float img,table.wikitable")) {
             if (selected.has(node)) {
                 const name = text(node.querySelector(".mw-headline") || node);
                 if (!name) continue;
@@ -449,12 +481,12 @@
                 for (const child of row.children) links.append(button(child.name, () => go(child.target),"child"));
                 copy.append(links);
             }
-            copy.append(button(page.type === "wiki-search" ? "Go to result →" : "Read section →",
+            copy.append(button(page.type === "wiki-search" ? "Go to result →" : row.link ? "Show in list →" : "Read section →",
                 () => go(row.target),"primary"));
             info.append(copy);
             const index = row.image ? model.media.findIndex(m => m.url === row.image) : -1;
-            if (row.result && row.target.origin === location.origin && row.target.protocol === "https:") {
-                const link = el("a","jump","Open result");
+            if ((row.result || row.link) && row.target.origin === location.origin && row.target.protocol === "https:") {
+                const link = el("a","jump",row.link ? "Open page" : "Open result");
                 link.href = row.target.href;
                 copy.append(link);
             }
@@ -520,8 +552,8 @@
                     draw();
                     finder.focus();
                 });
-                if (finder.value) info.append(el("span","note",page.type === "wiki-search" ?
-                    "No matching results on this page." : "No matching sections."),clear);
+                if (finder.value) info.append(el("span","note",page.type === "wiki-search" || page.type === "wiki-directory" ?
+                    "No matching entries on this page." : "No matching sections."),clear);
                 return;
             }
             if (mode === "map") {
@@ -572,6 +604,14 @@
                 const spot = state.type === "wiki-portal" ? document.querySelector(".central-textlogo") : state.root;
                 (spot || state.root).before(shell);
             }
+            if (state.type === "wiki-talk" || state.type === "wiki-history") {
+                body.hidden = modes.hidden = true;
+                if (!shell.querySelector(".aw-search")) {
+                    bar.insertBefore(searchButton,reset);
+                    title.textContent = state.type === "wiki-talk" ? "✦  Discussion" : "✦  Revision history";
+                }
+                return;
+            }
             if (state.type === "wiki-portal" || state.type === "wiki-start") {
                 if (!shell.querySelector(".aw-search")) {
                     bar.insertBefore(searchButton,reset);
@@ -583,8 +623,16 @@
                 return;
             }
             finder.placeholder = state.type === "wiki-search" ? "Filter these results" : "Find a section";
+            if (state.type === "wiki-directory") finder.placeholder = "Find a page in this list";
             finder.setAttribute("aria-label",finder.placeholder);
             const data = indexPage(state);
+            if (state.type === "wiki-directory" && !data.rows.length) {
+                modes.hidden = body.hidden = true;
+                if (!shell.querySelector(".aw-search")) bar.insertBefore(searchButton,reset);
+                model = null;
+                return;
+            }
+            modes.hidden = false;
             for (const [table, control] of tables) {
                 if (data.tables.includes(table) && control.tools.isConnected) control.refresh();
                 else {control.close(); tables.delete(table);}
@@ -615,6 +663,12 @@
                     select.value = "";
                 });
                 actions.append(select);
+            }
+            if (state.type === "wiki-directory") {
+                gallery.textContent = "Pages";
+                map.textContent = "Page map";
+                toggle.textContent = "List";
+                actions.append(searchButton);
             }
             if (state.type === "wiki-search") {
                 actions.append(searchButton);
